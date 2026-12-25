@@ -63,10 +63,8 @@ jobs:
         # Checkout main
         git checkout main
         
-        # Merge development
-        git merge --no-ff -m "chore: release ${{ steps.version.outputs.TAG }}
-
-Merged from development for release ${{ steps.version.outputs.TAG }}" origin/development
+        # Merge development with single-line commit message
+        git merge --no-ff -m "chore: release ${{ steps.version.outputs.TAG }} - merged from development" origin/development
         
         # Push to main
         git push origin main
