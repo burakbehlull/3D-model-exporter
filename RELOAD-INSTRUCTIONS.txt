@@ -1,0 +1,79 @@
+════════════════════════════════════════════════════════════════
+   🔄 HOW TO RELOAD THE MESHGRAB EXTENSION AFTER FIXES
+════════════════════════════════════════════════════════════════
+
+IMPORTANT: You MUST reload the extension after the code changes!
+
+📋 QUICK STEPS:
+
+1. Open Chrome Extensions Page
+   → Type in address bar: chrome://extensions/
+   → Press Enter
+
+2. Find MeshGrab Extension
+   → Look for the "MeshGrab" card
+   → Should show version 1.0.0
+
+3. Click the Reload Button
+   → Look for the circular arrow icon (↻)
+   → Usually in bottom-right of the extension card
+   → Click it once
+
+4. Wait for Confirmation
+   → Should briefly show "Reloaded" or similar message
+   → Extension icon may flash
+
+5. Close Any Open Test Pages
+   → Close test-page.html tab
+   → Re-open it fresh
+
+6. Test the Extension
+   → Click MeshGrab icon
+   → Click "🔍 Scan Page"
+   → Should detect 3 meshes
+   → Click "📦 Export Model"
+   → Should export successfully!
+
+════════════════════════════════════════════════════════════════
+
+⚠️  TROUBLESHOOTING:
+
+If reload button is not visible:
+   → Toggle "Developer mode" OFF and ON
+   → Reload button should reappear
+
+If extension shows errors:
+   → Click "Errors" button
+   → Read error messages
+   → Check all files are present in folder
+
+If still not working:
+   → Click "Remove" to uninstall
+   → Click "Load unpacked" again
+   → Select the folder again
+
+════════════════════════════════════════════════════════════════
+
+✅ SUCCESS INDICATORS:
+
+After reload, you should:
+   ✓ See no errors on extension card
+   ✓ Extension icon works in toolbar
+   ✓ Scan detects scenes successfully
+   ✓ Export completes without "failed to load" error
+   ✓ File downloads successfully
+
+════════════════════════════════════════════════════════════════
+
+🎯 QUICK TEST:
+
+1. Open: test-page.html
+2. Click: MeshGrab icon
+3. Click: "🔍 Scan Page"
+4. See: "1 canvas, 1 scene, 3 meshes"
+5. Click: "📦 Export Model"
+6. Result: File downloads successfully ✅
+
+════════════════════════════════════════════════════════════════
+
+Need more help? See FIXES.md for detailed explanation of changes.
