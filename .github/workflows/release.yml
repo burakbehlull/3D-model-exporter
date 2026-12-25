@@ -11,7 +11,7 @@ permissions:
   pull-requests: write
 
 jobs:
-  release:
+  merge-and-release:
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     
@@ -21,11 +21,6 @@ jobs:
       with:
         ref: development
         fetch-depth: 0  # Full history for changelog
-    
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '20'
     
     - name: Get version and date
       id: version
@@ -54,47 +49,6 @@ jobs:
           echo "📋 No previous tag (first release)"
         fi
     
-    - name: Generate release notes
-      id: release_notes
-      run: |
-        node scripts/generate-release-notes.js ${{ steps.version.outputs.TAG }} ${{ steps.previous_tag.outputs.PREVIOUS_TAG }}
-        
-        # Read generated notes
-        NOTES=$(cat release-notes.md)
-        
-        # Save to output (escape for GitHub Actions)
-        echo "NOTES<<EOF" >> $GITHUB_OUTPUT
-        echo "$NOTES" >> $GITHUB_OUTPUT
-        echo "EOF" >> $GITHUB_OUTPUT
-    
-    - name: Create distribution ZIP
-      run: |
-        mkdir -p dist
-        
-        # Create ZIP with specific name
-        zip -r "dist/3D-Model-Exporter.zip" \
-          manifest.json \
-          popup.html \
-          popup.js \
-          content.js \
-          inject.js \
-          icons/icon16.png \
-          icons/icon48.png \
-          icons/icon128.png \
-          lib/GLTFExporter.js \
-          lib/OBJExporter.js \
-          lib/three.module.min.js \
-          LICENSE
-        
-        echo "✓ ZIP created successfully"
-        ls -lh dist/
-    
-    - name: Upload artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: extension-packages
-        path: dist/*
-    
     - name: Merge development to main
       run: |
         echo "🔀 Merging development to main..."
@@ -119,6 +73,52 @@ Merged from development for release ${{ steps.version.outputs.TAG }}" origin/dev
         
         echo "✓ Merged to main successfully"
     
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+    
+    - name: Generate release notes
+      id: release_notes
+      run: |
+        node scripts/generate-release-notes.js ${{ steps.version.outputs.TAG }} ${{ steps.previous_tag.outputs.PREVIOUS_TAG }}
+        
+        # Read generated notes
+        NOTES=$(cat release-notes.md)
+        
+        # Save to output (escape for GitHub Actions)
+        echo "NOTES<<EOF" >> $GITHUB_OUTPUT
+        echo "$NOTES" >> $GITHUB_OUTPUT
+        echo "EOF" >> $GITHUB_OUTPUT
+    
+    - name: Create distribution ZIP from main branch
+      run: |
+        mkdir -p dist
+        
+        # Create ZIP with specific name
+        zip -r "dist/3D-Model-Exporter.zip" \
+          manifest.json \
+          popup.html \
+          popup.js \
+          content.js \
+          inject.js \
+          icons/icon16.png \
+          icons/icon48.png \
+          icons/icon128.png \
+          lib/GLTFExporter.js \
+          lib/OBJExporter.js \
+          lib/three.module.min.js \
+          LICENSE
+        
+        echo "✓ ZIP created successfully from main branch"
+        ls -lh dist/
+    
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: extension-packages
+        path: dist/*
+    
     - name: Create GitHub Release from main
       uses: softprops/action-gh-release@v2
       with:
@@ -142,7 +142,7 @@ Merged from development for release ${{ steps.version.outputs.TAG }}" origin/dev
         echo "**Branch:** main (merged from development)" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "### 📦 Packages Created:" >> $GITHUB_STEP_SUMMARY
-        echo "- ✅ 3D-Model-Exporter.zip" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ 3D-Model-Exporter.zip (built from main)" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "### 🔗 Links:" >> $GITHUB_STEP_SUMMARY
         echo "- [Release Page](https://github.com/${{ github.repository }}/releases/tag/${{ steps.version.outputs.TAG }})" >> $GITHUB_STEP_SUMMARY
@@ -150,7 +150,7 @@ Merged from development for release ${{ steps.version.outputs.TAG }}" origin/dev
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "### ✅ Actions Completed:" >> $GITHUB_STEP_SUMMARY
         echo "- ✅ Checked out development branch" >> $GITHUB_STEP_SUMMARY
-        echo "- ✅ Generated release notes" >> $GITHUB_STEP_SUMMARY
-        echo "- ✅ Built ZIP package" >> $GITHUB_STEP_SUMMARY
         echo "- ✅ Merged development → main" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Generated release notes from main" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Built ZIP package from main" >> $GITHUB_STEP_SUMMARY
         echo "- ✅ Published release from main" >> $GITHUB_STEP_SUMMARY
