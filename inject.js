@@ -104,23 +104,28 @@
   // Find Three.js scenes in the page
   function findThreeJSScenes() {
     const scenes = [];
+    const foundScenes = new Set(); // Track unique scenes
     
-    // Check common global variables
+    // Method 1: Check common global variables
     const commonNames = ['scene', 'mainScene', 'threeScene', 'Scene', 'app'];
     
     for (const name of commonNames) {
       if (window[name] && window[name] instanceof THREE.Scene) {
-        scenes.push(window[name]);
-        console.log(`[3D Model Exporter] Found scene in window.${name}`);
+        if (!foundScenes.has(window[name])) {
+          scenes.push(window[name]);
+          foundScenes.add(window[name]);
+          console.log(`[3D Model Exporter] Found scene in window.${name}`);
+        }
       }
     }
     
-    // Search through all window properties
+    // Method 2: Search through all window properties
     for (const key in window) {
       try {
         const obj = window[key];
-        if (obj && obj instanceof THREE.Scene && !scenes.includes(obj)) {
+        if (obj && obj instanceof THREE.Scene && !foundScenes.has(obj)) {
           scenes.push(obj);
+          foundScenes.add(obj);
           console.log(`[3D Model Exporter] Found scene in window.${key}`);
         }
       } catch (e) {
@@ -128,7 +133,206 @@
       }
     }
     
+    // Method 3: Extract from Canvas elements (CRITICAL FOR EMBEDDED VIEWERS!)
+    const canvases = document.querySelectorAll('canvas');
+    console.log(`[3D Model Exporter] Checking ${canvases.length} canvas elements for Three.js contexts...`);
+    
+    canvases.forEach((canvas, index) => {
+      try {
+        // Check if canvas has Three.js WebGL context
+        const ctx = canvas.getContext('webgl') || canvas.getContext('webgl2') || canvas.getContext('experimental-webgl');
+        
+        if (ctx) {
+          console.log(`[3D Model Exporter] Canvas ${index} has WebGL context`);
+          
+          // Try to find renderer in canvas or parent elements
+          const renderer = findRendererFromCanvas(canvas);
+          
+          if (renderer && renderer.domElement === canvas) {
+            console.log(`[3D Model Exporter] Found THREE.WebGLRenderer on canvas ${index}`);
+            
+            // Try to extract scene from renderer
+            // Some renderers store the scene internally
+            if (renderer._scene && renderer._scene instanceof THREE.Scene) {
+              if (!foundScenes.has(renderer._scene)) {
+                scenes.push(renderer._scene);
+                foundScenes.add(renderer._scene);
+                console.log(`[3D Model Exporter] Extracted scene from renderer._scene`);
+              }
+            }
+            
+            // Store renderer for later use
+            detectedData.renderers.push(renderer);
+          }
+          
+          // Try to find scene from canvas data attributes or attached properties
+          if (canvas.__three_scene && canvas.__three_scene instanceof THREE.Scene) {
+            if (!foundScenes.has(canvas.__three_scene)) {
+              scenes.push(canvas.__three_scene);
+              foundScenes.add(canvas.__three_scene);
+              console.log(`[3D Model Exporter] Found scene attached to canvas ${index}`);
+            }
+          }
+        }
+      } catch (e) {
+        console.debug(`[3D Model Exporter] Error checking canvas ${index}:`, e);
+      }
+    });
+    
+    // Method 4: Deep search in React/Vue component trees
+    const reactScenes = findScenesInReactComponents();
+    reactScenes.forEach(scene => {
+      if (!foundScenes.has(scene)) {
+        scenes.push(scene);
+        foundScenes.add(scene);
+        console.log(`[3D Model Exporter] Found scene in React/Vue component`);
+      }
+    });
+    
     return scenes;
+  }
+  
+  // Try to find renderer from canvas element
+  function findRendererFromCanvas(canvas) {
+    // Check if renderer is attached to canvas
+    if (canvas.__three_renderer) {
+      return canvas.__three_renderer;
+    }
+    
+    // Check parent elements
+    let element = canvas;
+    while (element) {
+      if (element.__three_renderer) {
+        return element.__three_renderer;
+      }
+      
+      // Check for common property names
+      if (element.renderer && element.renderer.domElement === canvas) {
+        return element.renderer;
+      }
+      
+      element = element.parentElement;
+    }
+    
+    // Search all THREE.WebGLRenderer instances in window
+    for (const key in window) {
+      try {
+        const obj = window[key];
+        if (obj && obj instanceof THREE.WebGLRenderer && obj.domElement === canvas) {
+          return obj;
+        }
+      } catch (e) {
+        // Ignore
+      }
+    }
+    
+    return null;
+  }
+  
+  // Find scenes in React/Vue component trees
+  function findScenesInReactComponents() {
+    const scenes = [];
+    
+    try {
+      // Look for React Fiber nodes
+      const allElements = document.querySelectorAll('*');
+      
+      allElements.forEach(element => {
+        // React Fiber
+        const fiberKey = Object.keys(element).find(key => key.startsWith('__reactFiber') || key.startsWith('__reactInternalInstance'));
+        
+        if (fiberKey) {
+          const fiber = element[fiberKey];
+          const scene = searchFiberForScene(fiber);
+          if (scene) scenes.push(scene);
+        }
+        
+        // Vue
+        if (element.__vue__) {
+          const scene = searchVueForScene(element.__vue__);
+          if (scene) scenes.push(scene);
+        }
+      });
+    } catch (e) {
+      console.debug('[3D Model Exporter] Error searching component trees:', e);
+    }
+    
+    return scenes;
+  }
+  
+  // Search React Fiber for THREE.Scene
+  function searchFiberForScene(fiber, depth = 0, maxDepth = 10) {
+    if (!fiber || depth > maxDepth) return null;
+    
+    try {
+      // Check memoizedProps
+      if (fiber.memoizedProps) {
+        for (const key in fiber.memoizedProps) {
+          const prop = fiber.memoizedProps[key];
+          if (prop && prop instanceof THREE.Scene) {
+            return prop;
+          }
+        }
+      }
+      
+      // Check memoizedState
+      if (fiber.memoizedState) {
+        for (const key in fiber.memoizedState) {
+          const state = fiber.memoizedState[key];
+          if (state && state instanceof THREE.Scene) {
+            return state;
+          }
+        }
+      }
+      
+      // Recurse to child and sibling
+      const childScene = searchFiberForScene(fiber.child, depth + 1, maxDepth);
+      if (childScene) return childScene;
+      
+      const siblingScene = searchFiberForScene(fiber.sibling, depth + 1, maxDepth);
+      if (siblingScene) return siblingScene;
+    } catch (e) {
+      // Ignore
+    }
+    
+    return null;
+  }
+  
+  // Search Vue component for THREE.Scene
+  function searchVueForScene(vm, depth = 0, maxDepth = 10) {
+    if (!vm || depth > maxDepth) return null;
+    
+    try {
+      // Check Vue instance properties
+      for (const key in vm) {
+        const prop = vm[key];
+        if (prop && prop instanceof THREE.Scene) {
+          return prop;
+        }
+      }
+      
+      // Check $data
+      if (vm.$data) {
+        for (const key in vm.$data) {
+          const data = vm.$data[key];
+          if (data && data instanceof THREE.Scene) {
+            return data;
+          }
+        }
+      }
+      
+      // Recurse to children
+      if (vm.$children) {
+        for (const child of vm.$children) {
+          const scene = searchVueForScene(child, depth + 1, maxDepth);
+          if (scene) return scene;
+        }
+      }
+    } catch (e) {
+      // Ignore
+    }
+    
+    return null;
   }
   
   // Count meshes in a scene
