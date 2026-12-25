@@ -1,8 +1,26 @@
-# 3D Model Exporter Chrome Extension
+# 3D Model Exporter Chrome Extension - v0.0.6 ENHANCED 🚀
 
-A Chrome Extension (Manifest V3) that detects and exports 3D models from Three.js and WebGL canvases on web pages.
+A powerful Chrome Extension (Manifest V3) that detects and exports 3D models from Three.js and WebGL canvases, **including nested structures, Shadow DOM, and obfuscated implementations**.
 
-## ✨ Features
+## ✨ NEW in v0.0.6
+
+### 🎯 Major Enhancements:
+- ✅ **Nested Canvas Detection** - Shadow DOM, iframes, Web Components
+- ✅ **Advanced Scene Finding** - 5 detection methods including React/Vue/Angular
+- ✅ **Anti-Protection Bypass** - Debugger blocking, timing detection prevention
+- ✅ **Enhanced Network Capture** - Direct download like Tripo.ai
+- ✅ **Multi-Framework Support** - React Fiber, Vue 2/3, Angular component trees
+- ✅ **Extended Format Support** - GLB, GLTF, OBJ, FBX, DAE, STL, PLY, 3DS
+
+### 🎮 Optimized For:
+- **Meshy.ai** ⭐ - Nested canvas + React components
+- **Tripo.ai** ⭐ - Direct network capture  
+- **Sketchfab** - Iframe embeds
+- **Custom Three.js apps** - Multi-method detection
+
+---
+
+## ✨ Core Features
 
 - 🔍 **Automatic Detection** - Scans pages for Three.js scenes and WebGL canvases
 - 📦 **Multiple Export Formats** - Supports GLB (binary glTF), GLTF (JSON), and OBJ formats

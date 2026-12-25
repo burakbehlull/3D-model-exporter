@@ -1,6 +1,7 @@
 # Build output
 docs/
 dist/
+test/
 *.zip
 create-zip.ps1
 release-notes.md

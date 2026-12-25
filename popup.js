@@ -1,4 +1,4 @@
-// Popup script for 3D Model Exporter extension
+// Popup script for 3D Model Exporter extension v0.0.6
 
 let sceneData = null;
 
@@ -79,7 +79,12 @@ function updateUI(data) {
   updateStatusValue(canvasCountEl, data.canvasCount);
   updateStatusValue(sceneCountEl, data.scenes.length);
   updateStatusValue(meshCountEl, data.totalMeshes);
-  updateStatusValue(modelCountEl, data.models.length);
+  updateStatusValue(modelCountEl, data.models.length + (data.networkModels || 0));
+  
+  // Show network models count if different
+  if (data.networkModels && data.networkModels > 0) {
+    modelCountEl.title = `${data.networkModels} model(s) captured from network`;
+  }
 }
 
 function updateStatusValue(element, value) {
@@ -91,22 +96,38 @@ function updateStatusValue(element, value) {
 function populateTargetSelect() {
   targetSelect.innerHTML = '';
   
-  // Add scenes
-  sceneData.scenes.forEach((scene, index) => {
-    const option = document.createElement('option');
-    option.value = `scene-${index}`;
-    option.textContent = `Scene ${index + 1} (${scene.meshCount} meshes)`;
-    targetSelect.appendChild(option);
-  });
+  // Add network-captured models FIRST (Tripo.ai style - direct download)
+  if (sceneData.models && sceneData.models.length > 0) {
+    const networkGroup = document.createElement('optgroup');
+    networkGroup.label = '📦 Captured Models (Direct Download)';
+    
+    sceneData.models.forEach((model, index) => {
+      const option = document.createElement('option');
+      option.value = `model-${index}`;
+      const filename = model.url.split('/').pop().split('?')[0] || 'model';
+      const sizeKB = model.size ? ` (${(model.size / 1024).toFixed(2)} KB)` : '';
+      option.textContent = `${filename}${sizeKB}`;
+      option.title = model.url;
+      networkGroup.appendChild(option);
+    });
+    
+    targetSelect.appendChild(networkGroup);
+  }
   
-  // Add loaded models
-  sceneData.models.forEach((model, index) => {
-    const option = document.createElement('option');
-    option.value = `model-${index}`;
-    const filename = model.url.split('/').pop() || 'model';
-    option.textContent = `Model: ${filename}`;
-    targetSelect.appendChild(option);
-  });
+  // Add scenes SECOND (need export processing)
+  if (sceneData.scenes && sceneData.scenes.length > 0) {
+    const sceneGroup = document.createElement('optgroup');
+    sceneGroup.label = '🎨 Three.js Scenes (Export Required)';
+    
+    sceneData.scenes.forEach((scene, index) => {
+      const option = document.createElement('option');
+      option.value = `scene-${index}`;
+      option.textContent = `Scene ${index + 1} (${scene.meshCount} meshes)`;
+      sceneGroup.appendChild(option);
+    });
+    
+    targetSelect.appendChild(sceneGroup);
+  }
   
   if (targetSelect.options.length === 0) {
     targetSelect.innerHTML = '<option value="">No exportable content</option>';
@@ -159,14 +180,33 @@ async function exportModel() {
     
     if (response.downloadUrl) {
       // Download the exported file
-      const filename = `meshgrab-export-${Date.now()}.${format}`;
+      let filename;
+      
+      // If it's a direct model download, use original name
+      if (target.startsWith('model-')) {
+        const modelIndex = parseInt(target.split('-')[1]);
+        const model = sceneData.models[modelIndex];
+        if (model && model.url) {
+          filename = model.url.split('/').pop().split('?')[0];
+        } else {
+          filename = `model-${Date.now()}.${format}`;
+        }
+      } else {
+        filename = `meshgrab-export-${Date.now()}.${format}`;
+      }
+      
       await chrome.downloads.download({
         url: response.downloadUrl,
         filename: filename,
         saveAs: true
       });
       
-      showMessage(`✓ Exported successfully as ${format.toUpperCase()}!`, 'success');
+      // Different message for direct downloads vs exports
+      if (target.startsWith('model-')) {
+        showMessage(`✓ Downloaded ${filename} successfully!`, 'success');
+      } else {
+        showMessage(`✓ Exported successfully as ${format.toUpperCase()}!`, 'success');
+      }
     } else {
       throw new Error('No download URL received');
     }

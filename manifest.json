@@ -1,12 +1,16 @@
 {
   "manifest_version": 3,
-  "name": "3D Model Exporter",
-  "version": "1.0.0",
-  "description": "Detect and export 3D models from Three.js and WebGL canvases",
+  "name": "3D Model Exporter - Enhanced",
+  "version": "0.0.6",
+  "description": "Advanced 3D model extraction from Three.js, WebGL canvases, and nested structures. Supports Meshy.ai, Tripo.ai, and more.",
   "permissions": [
     "activeTab",
     "scripting",
-    "downloads"
+    "downloads",
+    "webRequest"
+  ],
+  "host_permissions": [
+    "<all_urls>"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -23,9 +27,11 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["inject.js", "lib/GLTFExporter.js", "lib/OBJExporter.js"],
+      "resources": ["inject.js", "lib/GLTFExporter.js", "lib/OBJExporter.js", "lib/three.module.min.js"],
       "matches": ["<all_urls>"]
     }
   ],
-  "host_permissions": []
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
 }
