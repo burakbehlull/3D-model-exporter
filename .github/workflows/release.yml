@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags:
-      - 'v*.*.*'  # Trigger on version tags (e.g., v1.7.7)
+      - 'v*.*.*'  # Trigger on version tags (e.g., v1.0.0)
   workflow_dispatch:  # Allow manual trigger
 
 permissions:
@@ -16,9 +16,10 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     
     steps:
-    - name: Checkout code
+    - name: Checkout development branch
       uses: actions/checkout@v4
       with:
+        ref: development
         fetch-depth: 0  # Full history for changelog
     
     - name: Setup Node.js
@@ -94,7 +95,31 @@ jobs:
         name: extension-packages
         path: dist/*
     
-    - name: Create GitHub Release
+    - name: Merge development to main
+      run: |
+        echo "🔀 Merging development to main..."
+        
+        # Configure git
+        git config user.name "github-actions[bot]"
+        git config user.email "github-actions[bot]@users.noreply.github.com"
+        
+        # Fetch main
+        git fetch origin main
+        
+        # Checkout main
+        git checkout main
+        
+        # Merge development
+        git merge --no-ff -m "chore: release ${{ steps.version.outputs.TAG }}
+
+Merged from development for release ${{ steps.version.outputs.TAG }}" origin/development
+        
+        # Push to main
+        git push origin main
+        
+        echo "✓ Merged to main successfully"
+    
+    - name: Create GitHub Release from main
       uses: softprops/action-gh-release@v2
       with:
         tag_name: ${{ steps.version.outputs.TAG }}
@@ -104,41 +129,9 @@ jobs:
           dist/3D-Model-Exporter.zip
         draft: false
         prerelease: false
+        target_commitish: main
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-    
-    - name: Merge to main branch
-      run: |
-        echo "🔀 Merging to main branch..."
-        
-        # Configure git
-        git config user.name "github-actions[bot]"
-        git config user.email "github-actions[bot]@users.noreply.github.com"
-        
-        # Fetch and checkout main
-        git fetch origin main
-        git checkout main
-        
-        # Get current branch name (from tag)
-        BRANCH=$(git branch -r --contains ${{ steps.version.outputs.TAG }} | grep -v HEAD | head -1 | sed 's/origin\///' | xargs)
-        
-        if [ -z "$BRANCH" ]; then
-          echo "⚠️  Could not determine source branch, using development"
-          BRANCH="development"
-        fi
-        
-        echo "📝 Merging from: $BRANCH"
-        
-        # Fetch source branch
-        git fetch origin $BRANCH
-        
-        # Merge
-        git merge --no-ff -m "chore: release ${{ steps.version.outputs.TAG }}" origin/$BRANCH
-        
-        # Push to main
-        git push origin main
-        
-        echo "✓ Merged to main successfully"
     
     - name: Summary
       run: |
@@ -146,6 +139,7 @@ jobs:
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "**Version:** ${{ steps.version.outputs.TAG }}" >> $GITHUB_STEP_SUMMARY
         echo "**Date:** ${{ steps.version.outputs.DATE }}" >> $GITHUB_STEP_SUMMARY
+        echo "**Branch:** main (merged from development)" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "### 📦 Packages Created:" >> $GITHUB_STEP_SUMMARY
         echo "- ✅ 3D-Model-Exporter.zip" >> $GITHUB_STEP_SUMMARY
@@ -155,7 +149,8 @@ jobs:
         echo "- [Download ZIP](https://github.com/${{ github.repository }}/releases/download/${{ steps.version.outputs.TAG }}/3D-Model-Exporter.zip)" >> $GITHUB_STEP_SUMMARY
         echo "" >> $GITHUB_STEP_SUMMARY
         echo "### ✅ Actions Completed:" >> $GITHUB_STEP_SUMMARY
-        echo "- ✅ Release notes generated" >> $GITHUB_STEP_SUMMARY
-        echo "- ✅ ZIP package created" >> $GITHUB_STEP_SUMMARY
-        echo "- ✅ GitHub Release published" >> $GITHUB_STEP_SUMMARY
-        echo "- ✅ Merged to main branch" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Checked out development branch" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Generated release notes" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Built ZIP package" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Merged development → main" >> $GITHUB_STEP_SUMMARY
+        echo "- ✅ Published release from main" >> $GITHUB_STEP_SUMMARY
