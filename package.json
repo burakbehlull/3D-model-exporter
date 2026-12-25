@@ -25,12 +25,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/yourusername/3d-model-exporter.git"
+    "url": "https://github.com/burakbehlull/3d-model-exporter.git"
   },
   "bugs": {
-    "url": "https://github.com/yourusername/3d-model-exporter/issues"
+    "url": "https://github.com/burakbehlull/3d-model-exporter/issues"
   },
-  "homepage": "https://github.com/yourusername/3d-model-exporter#readme",
+  "homepage": "https://github.com/burakbehlull/3d-model-exporter#readme",
   "devDependencies": {},
   "dependencies": {}
 }
