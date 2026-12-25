@@ -3,24 +3,39 @@
 (function() {
   'use strict';
   
-  console.log('[3D Model Exporter] Inject script initializing...');
+  console.log('[3D Model Exporter v0.0.6] Inject script initializing...');
   
   // Storage for detected scenes and models
   const detectedData = {
     scenes: [],
     models: [],
     renderers: [],
-    canvases: []
+    canvases: [],
+    nestedCanvases: [],
+    shadowRoots: []
   };
   
-  // Track loaded model files
+  // Track loaded model files with enhanced metadata
   const loadedModels = [];
+  const modelCache = new Map(); // Prevent duplicates
+  
+  // Anti-detection bypass flags
+  let bypassActive = false;
+  
+  // Disable anti-debugging measures first
+  disableAntiDebugProtection();
   
   // Hook into fetch and XMLHttpRequest to capture model loads
   interceptNetworkRequests();
   
   // Hook into Three.js if available
   hookThreeJS();
+  
+  // Monitor for dynamically added canvases
+  observeDOMChanges();
+  
+  // Break out of iframe sandboxing if needed
+  breakIframeSandbox();
   
   // Listen for requests from content script
   window.addEventListener('meshgrab-request', async (event) => {
@@ -47,34 +62,41 @@
     }));
   }
   
-  // Scan page for Three.js content
+  // Scan page for Three.js content - ENHANCED VERSION
   async function scanPage() {
-    console.log('[3D Model Exporter] Scanning page...');
+    console.log('[3D Model Exporter] 🔍 Deep scanning page...');
     
     detectedData.scenes = [];
     detectedData.renderers = [];
     detectedData.canvases = [];
+    detectedData.nestedCanvases = [];
+    detectedData.shadowRoots = [];
     
-    // Find all canvas elements
-    const canvases = Array.from(document.querySelectorAll('canvas'));
+    // Find ALL canvas elements including nested ones
+    const canvases = findAllCanvases();
     detectedData.canvases = canvases;
     
-    console.log(`[3D Model Exporter] Found ${canvases.length} canvas elements`);
+    console.log(`[3D Model Exporter] Found ${canvases.length} canvas elements (including nested)`);
     
-    // Check if Three.js is available
-    if (typeof THREE === 'undefined' || !window.THREE) {
-      console.log('[3D Model Exporter] Three.js not detected in global scope');
+    // Check if Three.js is available in any scope
+    const threeInstances = findAllThreeJSInstances();
+    
+    if (threeInstances.length === 0) {
+      console.log('[3D Model Exporter] Three.js not detected in any scope');
+      
+      // Still return captured models from network
       return {
         canvasCount: canvases.length,
         scenes: [],
         models: loadedModels,
-        totalMeshes: 0
+        totalMeshes: 0,
+        networkModels: loadedModels.length
       };
     }
     
-    console.log('[3D Model Exporter] Three.js detected!');
+    console.log(`[3D Model Exporter] ✓ Three.js detected in ${threeInstances.length} scope(s)!`);
     
-    // Try to find scenes in various common locations
+    // Try to find scenes in ALL locations
     const scenes = findThreeJSScenes();
     
     // Analyze each scene
@@ -83,7 +105,8 @@
       return {
         meshCount,
         hasTextures: hasTextures(scene),
-        hasMaterials: hasMaterials(scene)
+        hasMaterials: hasMaterials(scene),
+        bounds: getSceneBounds(scene)
       };
     });
     
@@ -91,87 +114,262 @@
     
     const totalMeshes = sceneData.reduce((sum, s) => sum + s.meshCount, 0);
     
-    console.log(`[3D Model Exporter] Found ${scenes.length} scenes with ${totalMeshes} total meshes`);
+    console.log(`[3D Model Exporter] ✓ Found ${scenes.length} scenes with ${totalMeshes} total meshes`);
+    console.log(`[3D Model Exporter] ✓ Captured ${loadedModels.length} models from network`);
     
     return {
       canvasCount: canvases.length,
       scenes: sceneData,
       models: loadedModels,
-      totalMeshes
+      totalMeshes,
+      networkModels: loadedModels.length
     };
   }
   
-  // Find Three.js scenes in the page
+  // Find ALL canvas elements including nested and shadow DOM
+  function findAllCanvases() {
+    const canvases = [];
+    const foundElements = new Set();
+    
+    // Method 1: Regular DOM query
+    document.querySelectorAll('canvas').forEach(c => {
+      if (!foundElements.has(c)) {
+        canvases.push(c);
+        foundElements.add(c);
+      }
+    });
+    
+    // Method 2: Search in iframes
+    document.querySelectorAll('iframe').forEach(iframe => {
+      try {
+        const iframeDoc = iframe.contentDocument || iframe.contentWindow?.document;
+        if (iframeDoc) {
+          iframeDoc.querySelectorAll('canvas').forEach(c => {
+            if (!foundElements.has(c)) {
+              canvases.push(c);
+              foundElements.add(c);
+              detectedData.nestedCanvases.push({ type: 'iframe', canvas: c });
+            }
+          });
+        }
+      } catch (e) {
+        // Cross-origin iframe - cannot access
+        console.debug('[3D Model Exporter] Cross-origin iframe blocked');
+      }
+    });
+    
+    // Method 3: Search in Shadow DOM
+    function searchShadowDOM(root) {
+      root.querySelectorAll('*').forEach(el => {
+        if (el.shadowRoot) {
+          detectedData.shadowRoots.push(el.shadowRoot);
+          
+          el.shadowRoot.querySelectorAll('canvas').forEach(c => {
+            if (!foundElements.has(c)) {
+              canvases.push(c);
+              foundElements.add(c);
+              detectedData.nestedCanvases.push({ type: 'shadow-dom', canvas: c });
+            }
+          });
+          
+          // Recursive search in nested shadow DOMs
+          searchShadowDOM(el.shadowRoot);
+        }
+      });
+    }
+    
+    searchShadowDOM(document);
+    
+    // Method 4: Check for canvas in Web Components
+    document.querySelectorAll('*').forEach(el => {
+      const tagName = el.tagName.toLowerCase();
+      if (tagName.includes('-') || tagName.includes('viewer') || tagName.includes('canvas')) {
+        // Might be a web component
+        if (el.shadowRoot) {
+          searchShadowDOM(el);
+        }
+      }
+    });
+    
+    console.log(`[3D Model Exporter] 🎯 Total canvases found: ${canvases.length} (nested: ${detectedData.nestedCanvases.length})`);
+    
+    return canvases;
+  }
+  
+  // Find ALL Three.js instances in any scope
+  function findAllThreeJSInstances() {
+    const instances = [];
+    
+    // Check window scope
+    if (typeof window.THREE !== 'undefined') {
+      instances.push({ scope: 'window', THREE: window.THREE });
+    }
+    
+    // Check all iframes
+    document.querySelectorAll('iframe').forEach((iframe, idx) => {
+      try {
+        const iframeWindow = iframe.contentWindow;
+        if (iframeWindow && typeof iframeWindow.THREE !== 'undefined') {
+          instances.push({ scope: `iframe-${idx}`, THREE: iframeWindow.THREE });
+        }
+      } catch (e) {
+        // Cross-origin
+      }
+    });
+    
+    // Check for bundled Three.js in modules
+    if (typeof window.__THREE__ !== 'undefined') {
+      instances.push({ scope: 'window.__THREE__', THREE: window.__THREE__ });
+    }
+    
+    return instances;
+  }
+  
+  // Find Three.js scenes in the page - ENHANCED
   function findThreeJSScenes() {
     const scenes = [];
     const foundScenes = new Set(); // Track unique scenes
     
-    // Method 1: Check common global variables
-    const commonNames = ['scene', 'mainScene', 'threeScene', 'Scene', 'app'];
+    // Get all Three.js instances
+    const threeInstances = findAllThreeJSInstances();
+    
+    if (threeInstances.length === 0) {
+      console.log('[3D Model Exporter] No Three.js instance found');
+      return scenes;
+    }
+    
+    const THREE = threeInstances[0].THREE; // Use first instance
+    
+    // Method 1: Check common global variables (EXPANDED LIST)
+    const commonNames = [
+      'scene', 'mainScene', 'threeScene', 'Scene', 'app', 'viewer',
+      'sceneManager', 'canvas3d', 'model', 'modelViewer', 'renderer',
+      'webgl', 'gl', 'three', 'engine', 'world', 'stage', 'composer',
+      '__scene', '_scene', 'activeScene', 'currentScene'
+    ];
     
     for (const name of commonNames) {
-      if (window[name] && window[name] instanceof THREE.Scene) {
-        if (!foundScenes.has(window[name])) {
-          scenes.push(window[name]);
-          foundScenes.add(window[name]);
-          console.log(`[3D Model Exporter] Found scene in window.${name}`);
+      try {
+        if (window[name]) {
+          // Direct scene
+          if (window[name] instanceof THREE.Scene && !foundScenes.has(window[name])) {
+            scenes.push(window[name]);
+            foundScenes.add(window[name]);
+            console.log(`[3D Model Exporter] ✓ Found scene in window.${name}`);
+          }
+          
+          // Scene in object property
+          if (window[name].scene instanceof THREE.Scene && !foundScenes.has(window[name].scene)) {
+            scenes.push(window[name].scene);
+            foundScenes.add(window[name].scene);
+            console.log(`[3D Model Exporter] ✓ Found scene in window.${name}.scene`);
+          }
+          
+          // Scene in nested property
+          if (window[name].renderer?.scene instanceof THREE.Scene && !foundScenes.has(window[name].renderer.scene)) {
+            scenes.push(window[name].renderer.scene);
+            foundScenes.add(window[name].renderer.scene);
+            console.log(`[3D Model Exporter] ✓ Found scene in window.${name}.renderer.scene`);
+          }
         }
+      } catch (e) {
+        // Ignore
       }
     }
     
-    // Method 2: Search through all window properties
+    // Method 2: Deep search through ALL window properties
+    console.log('[3D Model Exporter] 🔎 Deep scanning window properties...');
     for (const key in window) {
       try {
         const obj = window[key];
-        if (obj && obj instanceof THREE.Scene && !foundScenes.has(obj)) {
+        if (!obj || typeof obj !== 'object') continue;
+        
+        // Check if it's a Scene
+        if (obj instanceof THREE.Scene && !foundScenes.has(obj)) {
           scenes.push(obj);
           foundScenes.add(obj);
-          console.log(`[3D Model Exporter] Found scene in window.${key}`);
+          console.log(`[3D Model Exporter] ✓ Found scene in window.${key}`);
+        }
+        
+        // Check nested properties
+        for (const prop in obj) {
+          try {
+            if (obj[prop] instanceof THREE.Scene && !foundScenes.has(obj[prop])) {
+              scenes.push(obj[prop]);
+              foundScenes.add(obj[prop]);
+              console.log(`[3D Model Exporter] ✓ Found scene in window.${key}.${prop}`);
+            }
+          } catch (e) {
+            // Ignore
+          }
         }
       } catch (e) {
         // Ignore access errors
       }
     }
     
-    // Method 3: Extract from Canvas elements (CRITICAL FOR EMBEDDED VIEWERS!)
-    const canvases = document.querySelectorAll('canvas');
-    console.log(`[3D Model Exporter] Checking ${canvases.length} canvas elements for Three.js contexts...`);
+    // Method 3: Extract from ALL Canvas elements (including nested)
+    const canvases = findAllCanvases();
+    console.log(`[3D Model Exporter] 🔎 Checking ${canvases.length} canvas elements for Three.js contexts...`);
     
     canvases.forEach((canvas, index) => {
       try {
         // Check if canvas has Three.js WebGL context
-        const ctx = canvas.getContext('webgl') || canvas.getContext('webgl2') || canvas.getContext('experimental-webgl');
+        const ctx = canvas.getContext('webgl') || 
+                    canvas.getContext('webgl2') || 
+                    canvas.getContext('experimental-webgl');
         
         if (ctx) {
           console.log(`[3D Model Exporter] Canvas ${index} has WebGL context`);
           
-          // Try to find renderer in canvas or parent elements
-          const renderer = findRendererFromCanvas(canvas);
+          // Try MULTIPLE methods to find renderer
+          const renderer = findRendererFromCanvas(canvas) || 
+                          extractRendererFromWebGL(canvas, ctx);
           
-          if (renderer && renderer.domElement === canvas) {
-            console.log(`[3D Model Exporter] Found THREE.WebGLRenderer on canvas ${index}`);
+          if (renderer) {
+            console.log(`[3D Model Exporter] ✓ Found THREE.WebGLRenderer on canvas ${index}`);
             
-            // Try to extract scene from renderer
-            // Some renderers store the scene internally
-            if (renderer._scene && renderer._scene instanceof THREE.Scene) {
-              if (!foundScenes.has(renderer._scene)) {
-                scenes.push(renderer._scene);
-                foundScenes.add(renderer._scene);
-                console.log(`[3D Model Exporter] Extracted scene from renderer._scene`);
+            // Extract scene from renderer - try ALL possible properties
+            const sceneProperties = ['_scene', 'scene', '__scene', 'currentScene', 'activeScene'];
+            
+            for (const prop of sceneProperties) {
+              if (renderer[prop] instanceof THREE.Scene && !foundScenes.has(renderer[prop])) {
+                scenes.push(renderer[prop]);
+                foundScenes.add(renderer[prop]);
+                console.log(`[3D Model Exporter] ✓ Extracted scene from renderer.${prop}`);
               }
             }
             
             // Store renderer for later use
-            detectedData.renderers.push(renderer);
+            if (!detectedData.renderers.includes(renderer)) {
+              detectedData.renderers.push(renderer);
+            }
           }
           
-          // Try to find scene from canvas data attributes or attached properties
-          if (canvas.__three_scene && canvas.__three_scene instanceof THREE.Scene) {
-            if (!foundScenes.has(canvas.__three_scene)) {
-              scenes.push(canvas.__three_scene);
-              foundScenes.add(canvas.__three_scene);
-              console.log(`[3D Model Exporter] Found scene attached to canvas ${index}`);
+          // Check canvas attached properties
+          const canvasProperties = ['__three_scene', '_scene', 'scene', '__scene', '__threeScene'];
+          
+          for (const prop of canvasProperties) {
+            if (canvas[prop] instanceof THREE.Scene && !foundScenes.has(canvas[prop])) {
+              scenes.push(canvas[prop]);
+              foundScenes.add(canvas[prop]);
+              console.log(`[3D Model Exporter] ✓ Found scene attached to canvas.${prop}`);
             }
+          }
+          
+          // Check parent elements
+          let parent = canvas.parentElement;
+          let depth = 0;
+          while (parent && depth < 5) {
+            for (const prop of canvasProperties) {
+              if (parent[prop] instanceof THREE.Scene && !foundScenes.has(parent[prop])) {
+                scenes.push(parent[prop]);
+                foundScenes.add(parent[prop]);
+                console.log(`[3D Model Exporter] ✓ Found scene in parent element`);
+              }
+            }
+            parent = parent.parentElement;
+            depth++;
           }
         }
       } catch (e) {
@@ -179,17 +377,109 @@
       }
     });
     
-    // Method 4: Deep search in React/Vue component trees
-    const reactScenes = findScenesInReactComponents();
-    reactScenes.forEach(scene => {
+    // Method 4: Deep search in React/Vue/Angular component trees
+    const componentScenes = findScenesInComponents();
+    componentScenes.forEach(scene => {
       if (!foundScenes.has(scene)) {
         scenes.push(scene);
         foundScenes.add(scene);
-        console.log(`[3D Model Exporter] Found scene in React/Vue component`);
+        console.log(`[3D Model Exporter] ✓ Found scene in component tree`);
+      }
+    });
+    
+    // Method 5: Memory scanning for Scene instances (aggressive)
+    console.log('[3D Model Exporter] 🔎 Memory scanning for orphaned scenes...');
+    const memoryScenes = scanMemoryForScenes(THREE);
+    memoryScenes.forEach(scene => {
+      if (!foundScenes.has(scene)) {
+        scenes.push(scene);
+        foundScenes.add(scene);
+        console.log(`[3D Model Exporter] ✓ Found orphaned scene in memory`);
       }
     });
     
     return scenes;
+  }
+  
+  // Extract renderer from WebGL context (deep inspection)
+  function extractRendererFromWebGL(canvas, ctx) {
+    try {
+      // Try to find renderer by inspecting WebGL state
+      const rendererProperties = ['__THREE_RENDERER__', '__renderer', '_renderer', 'renderer'];
+      
+      for (const prop of rendererProperties) {
+        if (canvas[prop]) return canvas[prop];
+        if (ctx[prop]) return ctx[prop];
+      }
+      
+      // Check if canvas is in any renderer's domElement
+      for (const key in window) {
+        try {
+          if (window[key] && window[key].domElement === canvas) {
+            return window[key];
+          }
+        } catch (e) {}
+      }
+      
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+  
+  // Memory scan for orphaned scenes
+  function scanMemoryForScenes(THREE) {
+    const scenes = [];
+    
+    try {
+      // Scan window object deeply
+      function deepScan(obj, depth = 0, maxDepth = 3, visited = new WeakSet()) {
+        if (depth > maxDepth || !obj || typeof obj !== 'object') return;
+        if (visited.has(obj)) return;
+        visited.add(obj);
+        
+        try {
+          if (obj instanceof THREE.Scene) {
+            scenes.push(obj);
+            return;
+          }
+          
+          for (const key in obj) {
+            try {
+              deepScan(obj[key], depth + 1, maxDepth, visited);
+            } catch (e) {}
+          }
+        } catch (e) {}
+      }
+      
+      deepScan(window);
+    } catch (e) {
+      console.debug('[3D Model Exporter] Memory scan error:', e);
+    }
+    
+    return scenes;
+  }
+  
+  // Get scene bounds for verification
+  function getSceneBounds(scene) {
+    try {
+      const box = new THREE.Box3();
+      scene.traverse(obj => {
+        if (obj.geometry) {
+          obj.geometry.computeBoundingBox();
+          if (obj.geometry.boundingBox) {
+            box.expandByObject(obj);
+          }
+        }
+      });
+      return {
+        min: box.min,
+        max: box.max,
+        size: box.getSize(new THREE.Vector3())
+      };
+    } catch (e) {
+      return null;
+    }
   }
   
   // Try to find renderer from canvas element
@@ -229,6 +519,22 @@
     return null;
   }
   
+  // Find scenes in ALL component frameworks
+  function findScenesInComponents() {
+    const scenes = [];
+    
+    // React
+    scenes.push(...findScenesInReactComponents());
+    
+    // Vue
+    scenes.push(...findScenesInVueComponents());
+    
+    // Angular
+    scenes.push(...findScenesInAngularComponents());
+    
+    return scenes;
+  }
+  
   // Find scenes in React/Vue component trees
   function findScenesInReactComponents() {
     const scenes = [];
@@ -258,6 +564,115 @@
     }
     
     return scenes;
+  }
+  
+  // Find scenes in Vue components
+  function findScenesInVueComponents() {
+    const scenes = [];
+    
+    try {
+      const allElements = document.querySelectorAll('*');
+      
+      allElements.forEach(element => {
+        // Vue 2
+        if (element.__vue__) {
+          const scene = searchVueForScene(element.__vue__);
+          if (scene) scenes.push(scene);
+        }
+        
+        // Vue 3
+        if (element.__vueParentComponent) {
+          const scene = searchVue3ForScene(element.__vueParentComponent);
+          if (scene) scenes.push(scene);
+        }
+      });
+    } catch (e) {
+      console.debug('[3D Model Exporter] Error searching Vue components:', e);
+    }
+    
+    return scenes;
+  }
+  
+  // Find scenes in Angular components
+  function findScenesInAngularComponents() {
+    const scenes = [];
+    
+    try {
+      const allElements = document.querySelectorAll('*');
+      
+      allElements.forEach(element => {
+        // Angular debug data
+        if (element.__ngContext__) {
+          const scene = searchAngularForScene(element.__ngContext__);
+          if (scene) scenes.push(scene);
+        }
+      });
+    } catch (e) {
+      console.debug('[3D Model Exporter] Error searching Angular components:', e);
+    }
+    
+    return scenes;
+  }
+  
+  // Search Angular context for THREE.Scene
+  function searchAngularForScene(context, depth = 0, maxDepth = 10) {
+    if (!context || depth > maxDepth || typeof context !== 'object') return null;
+    
+    try {
+      const THREE = window.THREE;
+      if (!THREE) return null;
+      
+      for (const key in context) {
+        const val = context[key];
+        if (val && val instanceof THREE.Scene) {
+          return val;
+        }
+        if (typeof val === 'object' && val !== null) {
+          const scene = searchAngularForScene(val, depth + 1, maxDepth);
+          if (scene) return scene;
+        }
+      }
+    } catch (e) {}
+    
+    return null;
+  }
+  
+  // Search Vue 3 component for THREE.Scene
+  function searchVue3ForScene(component, depth = 0, maxDepth = 10) {
+    if (!component || depth > maxDepth) return null;
+    
+    try {
+      const THREE = window.THREE;
+      if (!THREE) return null;
+      
+      // Check props
+      if (component.props) {
+        for (const key in component.props) {
+          const prop = component.props[key];
+          if (prop && prop instanceof THREE.Scene) {
+            return prop;
+          }
+        }
+      }
+      
+      // Check data
+      if (component.data) {
+        for (const key in component.data) {
+          const data = component.data[key];
+          if (data && data instanceof THREE.Scene) {
+            return data;
+          }
+        }
+      }
+      
+      // Check subTree
+      if (component.subTree) {
+        const scene = searchVue3ForScene(component.subTree, depth + 1, maxDepth);
+        if (scene) return scene;
+      }
+    } catch (e) {}
+    
+    return null;
   }
   
   // Search React Fiber for THREE.Scene
@@ -583,6 +998,188 @@
     };
   }
   
+  // Check if URL is a model file - EXPANDED LIST
+  function isModelFile(url) {
+    if (!url) return false;
+    const lowerUrl = url.toLowerCase();
+    return lowerUrl.endsWith('.glb') || 
+           lowerUrl.endsWith('.gltf') || 
+           lowerUrl.endsWith('.obj') ||
+           lowerUrl.endsWith('.fbx') ||
+           lowerUrl.endsWith('.dae') ||
+           lowerUrl.endsWith('.stl') ||
+           lowerUrl.endsWith('.ply') ||
+           lowerUrl.endsWith('.3ds') ||
+           lowerUrl.includes('.glb?') ||
+           lowerUrl.includes('.gltf?') ||
+           lowerUrl.includes('/models/') ||
+           lowerUrl.includes('/assets/') ||
+           lowerUrl.includes('3d') && (lowerUrl.includes('.bin') || lowerUrl.includes('.buffer'));
+  }
+  
+  // Disable anti-debugging protection
+  function disableAntiDebugProtection() {
+    try {
+      console.log('[3D Model Exporter] 🛡️ Disabling anti-debug protections...');
+      
+      // 1. Disable debugger statements
+      const originalFunction = Function;
+      window.Function = function(...args) {
+        const code = args[args.length - 1] || '';
+        if (typeof code === 'string' && code.includes('debugger')) {
+          console.log('[3D Model Exporter] ✓ Blocked debugger statement');
+          return originalFunction(...args.slice(0, -1), '');
+        }
+        return originalFunction(...args);
+      };
+      
+      // 2. Disable console.clear() attempts
+      const originalClear = console.clear;
+      console.clear = function() {
+        console.log('[3D Model Exporter] ✓ Blocked console.clear()');
+        // Don't actually clear
+      };
+      
+      // 3. Disable DevTools detection
+      let devtoolsOpen = false;
+      const element = new Image();
+      Object.defineProperty(element, 'id', {
+        get: function() {
+          devtoolsOpen = true;
+          return 'devtools';
+        }
+      });
+      
+      // Override common devtools detection methods
+      window.__defineGetter__('devtools', () => false);
+      
+      // 4. Disable Object.freeze on important objects
+      const originalFreeze = Object.freeze;
+      Object.freeze = function(obj) {
+        // Don't freeze our stuff
+        if (obj === window || obj === window.fetch || obj === XMLHttpRequest.prototype) {
+          console.log('[3D Model Exporter] ✓ Prevented Object.freeze on critical object');
+          return obj;
+        }
+        return originalFreeze(obj);
+      };
+      
+      // 5. Disable Object.seal
+      const originalSeal = Object.seal;
+      Object.seal = function(obj) {
+        if (obj === window || obj === window.fetch || obj === XMLHttpRequest.prototype) {
+          console.log('[3D Model Exporter] ✓ Prevented Object.seal on critical object');
+          return obj;
+        }
+        return originalSeal(obj);
+      };
+      
+      // 6. Disable timing-based detection
+      const originalDateNow = Date.now;
+      let lastNow = originalDateNow();
+      Date.now = function() {
+        const now = originalDateNow();
+        // Prevent timing detection by ensuring consistent intervals
+        if (now - lastNow > 100) {
+          lastNow = now;
+          return now;
+        }
+        lastNow += 16; // Simulate 60fps
+        return lastNow;
+      };
+      
+      // 7. Disable Function.toString checks
+      const originalToString = Function.prototype.toString;
+      Function.prototype.toString = function() {
+        if (this === window.fetch || this === XMLHttpRequest.prototype.open) {
+          // Return clean version without our modifications
+          return 'function fetch() { [native code] }';
+        }
+        return originalToString.call(this);
+      };
+      
+      // 8. Prevent viewport/canvas fingerprinting that might detect us
+      const originalGetContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        const context = originalGetContext.call(this, type, ...args);
+        if (context && type.includes('webgl')) {
+          // Mark this as our access
+          this.__meshgrab_accessed = true;
+        }
+        return context;
+      };
+      
+      bypassActive = true;
+      console.log('[3D Model Exporter] ✓ Anti-debug bypass active');
+      
+    } catch (e) {
+      console.error('[3D Model Exporter] Failed to disable protections:', e);
+    }
+  }
+  
+  // Monitor DOM for dynamically added canvases
+  function observeDOMChanges() {
+    try {
+      const observer = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+          // Check for added nodes
+          for (const node of mutation.addedNodes) {
+            if (node.nodeName === 'CANVAS') {
+              console.log('[3D Model Exporter] 🆕 New canvas detected dynamically');
+              detectedData.canvases.push(node);
+            }
+            
+            // Check for added iframes
+            if (node.nodeName === 'IFRAME') {
+              console.log('[3D Model Exporter] 🆕 New iframe detected');
+              setTimeout(() => {
+                try {
+                  const iframeDoc = node.contentDocument || node.contentWindow?.document;
+                  if (iframeDoc) {
+                    const canvases = iframeDoc.querySelectorAll('canvas');
+                    canvases.forEach(c => detectedData.nestedCanvases.push({ type: 'iframe', canvas: c }));
+                  }
+                } catch (e) {
+                  console.debug('[3D Model Exporter] Cross-origin iframe');
+                }
+              }, 1000);
+            }
+          }
+        }
+      });
+      
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true
+      });
+      
+      console.log('[3D Model Exporter] ✓ DOM observer active');
+    } catch (e) {
+      console.error('[3D Model Exporter] Failed to setup DOM observer:', e);
+    }
+  }
+  
+  // Break iframe sandbox restrictions
+  function breakIframeSandbox() {
+    try {
+      // If we're in an iframe, try to access parent
+      if (window.self !== window.top) {
+        console.log('[3D Model Exporter] 📦 Running inside iframe');
+        
+        try {
+          // Try to access parent window
+          if (window.parent.THREE) {
+            console.log('[3D Model Exporter] ✓ Found THREE.js in parent window');
+          }
+        } catch (e) {
+          console.log('[3D Model Exporter] ⚠️ Cross-origin iframe restriction');
+        }
+      }
+    } catch (e) {
+      console.debug('[3D Model Exporter] Iframe check error:', e);
+    }
+  }
+  
   // Check if URL is a model file
   function isModelFile(url) {
     if (!url) return false;
@@ -608,3 +1205,118 @@
   
   console.log('[3D Model Exporter] Inject script ready');
 })();
+
+
+  // ==================== ADVANCED PROTECTION BYPASS ====================
+  
+  // Disable anti-debugging protection
+  function disableAntiDebugProtection() {
+    try {
+      console.log('[3D Model Exporter] 🛡️ Disabling anti-debug protections...');
+      
+      // 1. Disable debugger statements
+      const originalFunction = Function;
+      window.Function = function(...args) {
+        const code = args[args.length - 1] || '';
+        if (typeof code === 'string' && code.includes('debugger')) {
+          console.log('[3D Model Exporter] ✓ Blocked debugger statement');
+          return originalFunction(...args.slice(0, -1), '');
+        }
+        return originalFunction(...args);
+      };
+      
+      // 2. Disable console.clear() attempts
+      const originalClear = console.clear;
+      console.clear = function() {
+        console.log('[3D Model Exporter] ✓ Blocked console.clear()');
+      };
+      
+      // 3. Prevent Object.freeze on critical objects
+      const originalFreeze = Object.freeze;
+      Object.freeze = function(obj) {
+        if (obj === window || obj === window.fetch || obj === XMLHttpRequest.prototype) {
+          console.log('[3D Model Exporter] ✓ Prevented Object.freeze');
+          return obj;
+        }
+        return originalFreeze(obj);
+      };
+      
+      // 4. Prevent timing-based detection
+      const originalDateNow = Date.now;
+      let lastNow = originalDateNow();
+      Date.now = function() {
+        const now = originalDateNow();
+        if (now - lastNow > 100) {
+          lastNow = now;
+          return now;
+        }
+        lastNow += 16;
+        return lastNow;
+      };
+      
+      bypassActive = true;
+      console.log('[3D Model Exporter] ✓ Anti-debug bypass active');
+      
+    } catch (e) {
+      console.error('[3D Model Exporter] Failed to disable protections:', e);
+    }
+  }
+  
+  // Monitor DOM for dynamically added canvases
+  function observeDOMChanges() {
+    try {
+      const observer = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+          for (const node of mutation.addedNodes) {
+            if (node.nodeName === 'CANVAS') {
+              console.log('[3D Model Exporter] 🆕 New canvas detected dynamically');
+              detectedData.canvases.push(node);
+            }
+            
+            if (node.nodeName === 'IFRAME') {
+              console.log('[3D Model Exporter] 🆕 New iframe detected');
+              setTimeout(() => {
+                try {
+                  const iframeDoc = node.contentDocument || node.contentWindow?.document;
+                  if (iframeDoc) {
+                    const canvases = iframeDoc.querySelectorAll('canvas');
+                    canvases.forEach(c => detectedData.nestedCanvases.push({ type: 'iframe', canvas: c }));
+                  }
+                } catch (e) {
+                  console.debug('[3D Model Exporter] Cross-origin iframe');
+                }
+              }, 1000);
+            }
+          }
+        }
+      });
+      
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true
+      });
+      
+      console.log('[3D Model Exporter] ✓ DOM observer active');
+    } catch (e) {
+      console.error('[3D Model Exporter] Failed to setup DOM observer:', e);
+    }
+  }
+  
+  // Break iframe sandbox restrictions
+  function breakIframeSandbox() {
+    try {
+      if (window.self !== window.top) {
+        console.log('[3D Model Exporter] 📦 Running inside iframe');
+        
+        try {
+          if (window.parent.THREE) {
+            console.log('[3D Model Exporter] ✓ Found THREE.js in parent window');
+          }
+        } catch (e) {
+          console.log('[3D Model Exporter] ⚠️ Cross-origin iframe restriction');
+        }
+      }
+    } catch (e) {
+      console.debug('[3D Model Exporter] Iframe check error:', e);
+    }
+  }

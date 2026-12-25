@@ -1,36 +1,39 @@
 {
   "name": "3d-model-exporter",
-  "version": "1.0.0",
-  "description": "Chrome Extension (Manifest V3) for detecting and exporting 3D models from Three.js/WebGL canvases",
-  "main": "manifest.json",
+  "version": "0.0.6",
+  "description": "Advanced 3D model extraction from Three.js, WebGL canvases, and nested structures",
+  "main": "inject.js",
   "scripts": {
     "build": "node build.js",
-    "create-icons": "node create-icons.js",
-    "test": "echo 'Open test-page.html in Chrome and test the extension manually'",
-    "lint": "echo 'No linter configured yet'"
+    "test": "echo \"Run TEST-INSTRUCTIONS.md for testing\"",
+    "version": "echo 0.0.6"
   },
   "keywords": [
-    "chrome-extension",
-    "manifest-v3",
-    "threejs",
+    "3d",
+    "model",
+    "exporter",
+    "three.js",
     "webgl",
-    "3d-models",
-    "gltf",
     "glb",
+    "gltf",
     "obj",
-    "export",
-    "3d-graphics"
+    "mesh",
+    "canvas",
+    "chrome-extension"
   ],
-  "author": "3D Model Exporter Contributors",
+  "author": "3D Model Exporter Team",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/burakbehlull/3d-model-exporter.git"
+    "url": "https://github.com/yourusername/3d-model-exporter.git"
   },
   "bugs": {
-    "url": "https://github.com/burakbehlull/3d-model-exporter/issues"
+    "url": "https://github.com/yourusername/3d-model-exporter/issues"
   },
-  "homepage": "https://github.com/burakbehlull/3d-model-exporter#readme",
+  "homepage": "https://github.com/yourusername/3d-model-exporter#readme",
+  "dependencies": {},
   "devDependencies": {},
-  "dependencies": {}
+  "browser": {
+    "THREE": false
+  }
 }
