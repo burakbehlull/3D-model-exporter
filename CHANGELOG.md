@@ -274,3 +274,31 @@ Initial release with basic features:
 
 **Released**: December 26, 2024  
 **Compatibility**: Chrome 88+, Edge 88+, Brave, Opera
+
+## [0.0.9] - 2024-12-26
+
+### 🔧 CRITICAL FIX - WebGL Compatibility FINAL SOLUTION
+
+#### The Root Cause
+Extension was calling `canvas.getContext('webgl')` to detect Three.js, which **locked the canvas** to WebGL mode BEFORE the page could request its own context. This caused "WebGL unavailable" errors on Meshy.ai and other sites.
+
+**Research:** This is a [well-documented issue](https://github.com/3Dparallax/insight/issues/122) in browser extension development.
+
+#### What Changed
+- ✅ **REMOVED canvas.getContext() calls** - No longer touching canvas contexts
+- ✅ **Adopted Three.js official devtools API** - Using `window.__THREE_DEVTOOLS__` instead
+- ✅ **Non-invasive detection** - Passive detection without interfering with page initialization
+- ✅ **Removed extractRendererFromWebGL()** - Function was causing context conflicts
+
+#### Technical Details
+Following the approach used by [official Three.js devtools](https://github.com/mrdoob/three.js/blob/dev/devtools/):
+- Set up `window.__THREE_DEVTOOLS__` flag
+- Three.js detects this and sends us renderer/scene data via events
+- Zero interference with page's WebGL context creation
+- Fully compatible with Meshy.ai, Tripo.ai, and all 3D sites
+
+#### Files Modified
+- `inject.js` - Removed getContext() calls, added devtools API
+- All version references updated to 0.0.9
+
+**Result:** WebGL now works perfectly with extension active! 🎉

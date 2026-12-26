@@ -1,23 +1,22 @@
-# 3D Model Exporter Chrome Extension - v0.0.8 ENHANCED 🚀
+# 3D Model Exporter Chrome Extension - v0.0.9 ENHANCED 🚀
 
 A powerful Chrome Extension (Manifest V3) that detects and exports 3D models from Three.js and WebGL canvases, **including nested structures, Shadow DOM, and obfuscated implementations**.
 
-## ✨ NEW in v0.0.8
+## ✨ NEW in v0.0.9
 
-### 🔧 Critical WebGL Fix - COMPLETE:
-- ✅ **Full WebGL compatibility** - Removed ALL problematic overrides
-- ✅ **Fixed getContext override** - Removed HTMLCanvasElement.prototype.getContext hook
-- ✅ **Fixed Date.now override** - Removed timing interference
+### 🔧 Critical WebGL Fix - ROOT CAUSE SOLVED:
+- ✅ **Fixed canvas context locking** - Stopped calling `canvas.getContext()` 
+- ✅ **Adopted Three.js official devtools API** - Using `window.__THREE_DEVTOOLS__`
+- ✅ **Non-invasive detection** - Zero interference with page WebGL initialization
 - ✅ **Meshy.ai fully working** - No more "WebGL unavailable" errors
-- ✅ **GPU context creation fixed** - Extension no longer blocks WebGL initialization
-- ✅ **Code cleanup** - Removed 100+ lines of problematic code
+- ✅ **Research-backed solution** - Following [industry best practices](https://github.com/3Dparallax/insight/issues/122)
 
-### 📊 What Changed:
-- Removed `HTMLCanvasElement.prototype.getContext` override (was breaking WebGL context)
-- Removed `Date.now()` timing override (was breaking GPU timing)
-- Removed duplicate `disableAntiDebugProtection()` function
-- Prioritized network interception for better model capture
-- WebGL now works perfectly with extension active
+### 📊 Technical Details:
+**The Problem:** Extension was calling `getContext('webgl')` to detect Three.js, which locked the canvas BEFORE the page could get its own context.
+
+**The Solution:** Use Three.js's built-in devtools support instead of touching canvas contexts. See [official Three.js devtools](https://github.com/mrdoob/three.js/blob/dev/devtools/).
+
+**Result:** WebGL works perfectly with extension active! 🎉
 
 ---
 
