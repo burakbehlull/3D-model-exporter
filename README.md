@@ -1,17 +1,20 @@
-# 3D Model Exporter Chrome Extension - v0.0.7 ENHANCED 🚀
+# 3D Model Exporter Chrome Extension - v0.0.8 ENHANCED 🚀
 
 A powerful Chrome Extension (Manifest V3) that detects and exports 3D models from Three.js and WebGL canvases, **including nested structures, Shadow DOM, and obfuscated implementations**.
 
-## ✨ NEW in v0.0.7
+## ✨ NEW in v0.0.8
 
-### 🔧 Critical WebGL Fix:
-- ✅ **Fixed WebGL compatibility** - Removed Date.now() override that broke WebGL
+### 🔧 Critical WebGL Fix - COMPLETE:
+- ✅ **Full WebGL compatibility** - Removed ALL problematic overrides
+- ✅ **Fixed getContext override** - Removed HTMLCanvasElement.prototype.getContext hook
+- ✅ **Fixed Date.now override** - Removed timing interference
 - ✅ **Meshy.ai fully working** - No more "WebGL unavailable" errors
-- ✅ **GPU timing fixed** - Extension no longer interferes with GPU initialization
-- ✅ **Code cleanup** - Removed 70 lines of problematic code
+- ✅ **GPU context creation fixed** - Extension no longer blocks WebGL initialization
+- ✅ **Code cleanup** - Removed 100+ lines of problematic code
 
 ### 📊 What Changed:
-- Removed `Date.now()` timing override (was breaking WebGL)
+- Removed `HTMLCanvasElement.prototype.getContext` override (was breaking WebGL context)
+- Removed `Date.now()` timing override (was breaking GPU timing)
 - Removed duplicate `disableAntiDebugProtection()` function
 - Prioritized network interception for better model capture
 - WebGL now works perfectly with extension active
