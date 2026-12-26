@@ -23,40 +23,57 @@
         const worker = new target(...args);
         const workerURL = args[0];
         
-        console.log('[Meshy:WORKER] Worker created:', workerURL);
+        console.log('[Meshy:WORKER] 🔧 Worker created:', workerURL);
         
-        // Hook onmessage
-        const originalOnMessage = worker.onmessage;
+        // Hook postMessage to see what's being sent TO the worker
+        const originalPostMessage = worker.postMessage.bind(worker);
+        worker.postMessage = function(...postArgs) {
+          console.log('[Meshy:WORKER] 📤 postMessage called, data type:', typeof postArgs[0]);
+          if (postArgs[0] instanceof ArrayBuffer) {
+            console.log('[Meshy:WORKER] 📤 Sending ArrayBuffer to worker:', postArgs[0].byteLength, 'bytes');
+          }
+          return originalPostMessage(...postArgs);
+        };
+        
+        // Track handlers separately to avoid breaking the original
+        let customHandlers = [];
+        
+        // Store original property descriptor
+        const originalDescriptor = Object.getOwnPropertyDescriptor(Worker.prototype, 'onmessage');
+        
+        // Create new property that calls both our hook AND the original
+        let userHandler = null;
+        
         Object.defineProperty(worker, 'onmessage', {
           get() {
-            return originalOnMessage;
+            return userHandler;
           },
           set(handler) {
-            const wrappedHandler = function(event) {
+            console.log('[Meshy:WORKER] onmessage setter called');
+            userHandler = handler;
+            
+            // Create wrapper that calls our inspection THEN the original
+            const inspectorWrapper = function(event) {
               try {
-                // Check if data contains ArrayBuffer (decrypted GLB)
+                // OUR inspection code
                 if (event.data && event.data instanceof ArrayBuffer) {
                   console.log('[Meshy:WORKER] ✅ ArrayBuffer detected:', event.data.byteLength, 'bytes');
                   
-                  // Check for GLB signature (glTF binary: starts with "glTF")
-                  const view = new Uint8Array(event.data, 0, 4);
+                  const view = new Uint8Array(event.data, 0, Math.min(4, event.data.byteLength));
                   const signature = String.fromCharCode(...view);
                   
                   if (signature === 'glTF') {
                     console.log('[Meshy:CAPTURE] ✅✅✅ GLB FILE CAPTURED from Worker!');
-                    
-                    // Copy ArrayBuffer (might be transferred)
                     const copy = event.data.slice(0);
                     captureModel(copy, 'worker-decrypt');
                   }
                 } else if (event.data && typeof event.data === 'object') {
-                  // Check nested properties
                   for (const key in event.data) {
                     const val = event.data[key];
                     if (val instanceof ArrayBuffer) {
                       console.log('[Meshy:WORKER] ArrayBuffer in event.data.' + key);
                       
-                      const view = new Uint8Array(val, 0, 4);
+                      const view = new Uint8Array(val, 0, Math.min(4, val.byteLength));
                       const sig = String.fromCharCode(...view);
                       if (sig === 'glTF') {
                         console.log('[Meshy:CAPTURE] ✅ GLB from nested property!');
@@ -70,37 +87,52 @@
                 console.error('[Meshy:WORKER] Hook error:', e);
               }
               
-              // Call original handler
-              if (handler) {
-                return handler.call(this, event);
+              // ALWAYS call the original handler (critical!)
+              if (userHandler) {
+                try {
+                  return userHandler.call(worker, event);
+                } catch (e) {
+                  console.error('[Meshy:WORKER] User handler error:', e);
+                  throw e; // Re-throw to preserve original behavior
+                }
               }
             };
             
-            originalOnMessage.call(worker, wrappedHandler);
+            // Set the wrapper using the original descriptor if available
+            if (originalDescriptor && originalDescriptor.set) {
+              originalDescriptor.set.call(worker, inspectorWrapper);
+            }
           },
-          configurable: true
+          configurable: true,
+          enumerable: true
         });
         
         // Also hook addEventListener('message')
-        const originalAddEventListener = worker.addEventListener;
+        const originalAddEventListener = worker.addEventListener.bind(worker);
         worker.addEventListener = function(type, listener, options) {
-          if (type === 'message') {
+          if (type === 'message' && listener) {
+            console.log('[Meshy:WORKER] addEventListener("message") called');
+            
             const wrappedListener = function(event) {
               try {
                 if (event.data && event.data instanceof ArrayBuffer) {
-                  const view = new Uint8Array(event.data, 0, 4);
-                  if (String.fromCharCode(...view) === 'glTF') {
+                  const view = new Uint8Array(event.data, 0, Math.min(4, event.data.byteLength));
+                  if (view.length === 4 && String.fromCharCode(...view) === 'glTF') {
                     console.log('[Meshy:CAPTURE] ✅ GLB from addEventListener!');
                     captureModel(event.data.slice(0), 'worker-listener');
                   }
                 }
-              } catch (e) {}
+              } catch (e) {
+                console.error('[Meshy:WORKER] addEventListener hook error:', e);
+              }
               
+              // Always call original
               return listener.call(this, event);
             };
-            return originalAddEventListener.call(this, type, wrappedListener, options);
+            
+            return originalAddEventListener(type, wrappedListener, options);
           }
-          return originalAddEventListener.call(this, type, listener, options);
+          return originalAddEventListener(type, listener, options);
         };
         
         return worker;
