@@ -1,4 +1,4 @@
-// Popup script for 3D Model Exporter extension v0.1.1
+// Popup script for 3D Model Exporter extension v0.2.0
 
 let sceneData = null;
 

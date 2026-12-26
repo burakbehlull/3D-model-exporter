@@ -1,4 +1,4 @@
-// Content script - bridge between popup and page context (v0.1.1)
+// Content script - bridge between popup and page context (v0.2.0)
 // inject.js now auto-loads via manifest.json content_scripts with world: "MAIN"
 
 console.log('[3D Model Exporter] Content script (ISOLATED world) loaded');
