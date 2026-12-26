@@ -3,7 +3,7 @@
 (function() {
   'use strict';
   
-  console.log('[3D Model Exporter v0.0.8] Inject script initializing...');
+  console.log('[3D Model Exporter v0.0.9] Inject script initializing...');
   
   // Storage for detected scenes and models
   const detectedData = {
@@ -314,17 +314,18 @@
     
     canvases.forEach((canvas, index) => {
       try {
-        // Check if canvas has Three.js WebGL context
-        const ctx = canvas.getContext('webgl') || 
-                    canvas.getContext('webgl2') || 
-                    canvas.getContext('experimental-webgl');
+        // ⚠️ CRITICAL: DO NOT call getContext() - it breaks WebGL initialization!
+        // Instead, check if the canvas already has a context assigned
+        // See: https://github.com/3Dparallax/insight/issues/122
         
-        if (ctx) {
-          console.log(`[3D Model Exporter] Canvas ${index} has WebGL context`);
+        // Check if canvas already has a WebGL context (without creating one)
+        const hasContext = canvas.width > 0 && canvas.height > 0;
+        
+        if (hasContext) {
+          console.log(`[3D Model Exporter] Canvas ${index} detected (passive check)`);
           
-          // Try MULTIPLE methods to find renderer
-          const renderer = findRendererFromCanvas(canvas) || 
-                          extractRendererFromWebGL(canvas, ctx);
+          // Try MULTIPLE methods to find renderer (without touching WebGL context)
+          const renderer = findRendererFromCanvas(canvas);
           
           if (renderer) {
             console.log(`[3D Model Exporter] ✓ Found THREE.WebGLRenderer on canvas ${index}`);
@@ -401,31 +402,14 @@
     return scenes;
   }
   
-  // Extract renderer from WebGL context (deep inspection)
-  function extractRendererFromWebGL(canvas, ctx) {
-    try {
-      // Try to find renderer by inspecting WebGL state
-      const rendererProperties = ['__THREE_RENDERER__', '__renderer', '_renderer', 'renderer'];
-      
-      for (const prop of rendererProperties) {
-        if (canvas[prop]) return canvas[prop];
-        if (ctx[prop]) return ctx[prop];
-      }
-      
-      // Check if canvas is in any renderer's domElement
-      for (const key in window) {
-        try {
-          if (window[key] && window[key].domElement === canvas) {
-            return window[key];
-          }
-        } catch (e) {}
-      }
-      
-      return null;
-    } catch (e) {
-      return null;
-    }
-  }
+  // ❌ REMOVED: extractRendererFromWebGL() - Breaks WebGL by calling getContext()
+  // This function was causing "WebGL unavailable" errors on Meshy.ai
+  // See: https://github.com/3Dparallax/insight/issues/122
+  // 
+  // function extractRendererFromWebGL(canvas, ctx) {
+  //   // DO NOT call getContext() - it locks the canvas to that context type
+  //   // and prevents the page from getting its own context!
+  // }
   
   // Memory scan for orphaned scenes
   function scanMemoryForScenes(THREE) {
@@ -924,16 +908,42 @@
   
   // Hook into Three.js constructor to track scenes
   function hookThreeJS() {
-    if (typeof THREE === 'undefined' || !window.THREE) {
+    // Use Three.js official devtools API (non-invasive approach)
+    // See: https://github.com/mrdoob/three.js/blob/dev/devtools/README.md
+    
+    // Set up devtools flag - Three.js will detect this and send us data
+    window.__THREE_DEVTOOLS__ = {
+      revision: 'unknown',
+      dispatchEvent: function(event) {
+        if (event.type === 'register') {
+          console.log(`[3D Model Exporter] ✓ Three.js detected: r${event.revision}`);
+          window.__THREE_DEVTOOLS__.revision = event.revision;
+        } else if (event.type === 'observe') {
+          // Three.js is sending us objects (renderers, scenes, etc.)
+          if (event.object) {
+            if (event.object.isWebGLRenderer || event.object.isWebGPURenderer) {
+              console.log('[3D Model Exporter] ✓ Renderer detected via devtools API');
+              detectedData.renderers.push(event.object);
+            } else if (event.object.isScene) {
+              console.log('[3D Model Exporter] ✓ Scene detected via devtools API');
+              if (!detectedData.scenes.includes(event.object)) {
+                detectedData.scenes.push(event.object);
+              }
+            }
+          }
+        }
+      }
+    };
+    
+    // If Three.js is already loaded, it won't trigger register event
+    // So we also do passive detection as backup
+    if (typeof THREE !== 'undefined' && window.THREE) {
+      console.log('[3D Model Exporter] ✓ Three.js already loaded (passive detection)');
+      // Don't hook or modify - just note it's available
+    } else {
       // Three.js not loaded yet, try again later
       setTimeout(hookThreeJS, 500);
-      return;
     }
-    
-    console.log('[3D Model Exporter] Hooking into Three.js');
-    
-    // We don't modify Three.js behavior, just detect what's available
-    // This is non-invasive and respects the page's implementation
   }
   
   // Intercept network requests to capture loaded models

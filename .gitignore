@@ -2,6 +2,7 @@
 docs/
 dist/
 test/
+build/
 *.zip
 create-zip.ps1
 release-notes.md
