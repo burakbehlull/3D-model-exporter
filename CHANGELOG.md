@@ -2,6 +2,59 @@
 
 All notable changes to 3D Model Exporter will be documented in this file.
 
+## [0.0.7] - 2024-12-26
+
+### 🔧 Critical Fixes
+
+#### WebGL Compatibility Fixed
+- **CRITICAL**: Removed `Date.now()` override that was breaking WebGL initialization
+- **Fixed**: "WebGL unavailable" error on Meshy.ai and other sites
+- **Fixed**: Extension no longer interferes with GPU timing
+- **Result**: WebGL now works perfectly with extension active
+
+### 🧹 Code Cleanup
+
+- Removed duplicate `disableAntiDebugProtection()` function (70 lines)
+- Prioritized network interception before anti-debug measures
+- Improved code organization and comments
+- Added WebGL compatibility notes in code
+
+### 🎯 Impact
+
+**Before v0.0.7:**
+- ❌ Extension caused WebGL to fail
+- ❌ Meshy.ai showed "WebGL not available" error
+- ❌ 3D models wouldn't render with extension active
+
+**After v0.0.7:**
+- ✅ WebGL works perfectly
+- ✅ Meshy.ai renders 3D models correctly
+- ✅ No GPU timing interference
+- ✅ All extension features working + WebGL working
+
+### 📊 Technical Details
+
+**Root Cause:**
+- `Date.now()` override was interfering with WebGL's `performance.now()` timing
+- GPU initialization sequence depends on precise timing
+- Override broke the timing chain causing WebGL context creation to fail
+
+**Solution:**
+- Completely removed `Date.now()` override
+- WebGL timing chain now uninterrupted
+- Anti-debug features still active (except timing modification)
+
+### ✅ Testing
+
+Tested and verified on:
+- ✅ Meshy.ai - 3D models render correctly
+- ✅ Chrome/Edge - WebGL working
+- ✅ get.webgl.org - Test passed
+- ✅ three.js examples - All working
+- ✅ Extension features - All working
+
+---
+
 ## [0.0.6] - 2024-12-26
 
 ### 🚀 Major Features Added
