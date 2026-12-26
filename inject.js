@@ -3,7 +3,7 @@
 (function() {
   'use strict';
   
-  console.log('[3D Model Exporter v0.0.9] Inject script initializing...');
+  console.log('[3D Model Exporter v0.1.0] Inject script initializing...');
   
   // Storage for detected scenes and models
   const detectedData = {
@@ -78,10 +78,18 @@
     
     console.log(`[3D Model Exporter] Found ${canvases.length} canvas elements (including nested)`);
     
+    // ✨ NEW: Check for React Three Fiber by scanning canvas elements
+    console.log('[3D Model Exporter] 🔍 Checking for React Three Fiber...');
+    const r3fScenes = findReactThreeFiberScenes(canvases);
+    if (r3fScenes.length > 0) {
+      console.log(`[3D Model Exporter] ✓ Found ${r3fScenes.length} React Three Fiber scenes!`);
+      detectedData.scenes.push(...r3fScenes);
+    }
+    
     // Check if Three.js is available in any scope
     const threeInstances = findAllThreeJSInstances();
     
-    if (threeInstances.length === 0) {
+    if (threeInstances.length === 0 && r3fScenes.length === 0) {
       console.log('[3D Model Exporter] Three.js not detected in any scope');
       
       // Still return captured models from network
@@ -96,11 +104,14 @@
     
     console.log(`[3D Model Exporter] ✓ Three.js detected in ${threeInstances.length} scope(s)!`);
     
-    // Try to find scenes in ALL locations
-    const scenes = findThreeJSScenes();
+    // Try to find scenes in ALL locations (if not already found by R3F)
+    if (r3fScenes.length === 0) {
+      const scenes = findThreeJSScenes();
+      detectedData.scenes.push(...scenes);
+    }
     
     // Analyze each scene
-    const sceneData = scenes.map(scene => {
+    const sceneData = detectedData.scenes.map(scene => {
       const meshCount = countMeshes(scene);
       return {
         meshCount,
@@ -110,11 +121,9 @@
       };
     });
     
-    detectedData.scenes = scenes;
-    
     const totalMeshes = sceneData.reduce((sum, s) => sum + s.meshCount, 0);
     
-    console.log(`[3D Model Exporter] ✓ Found ${scenes.length} scenes with ${totalMeshes} total meshes`);
+    console.log(`[3D Model Exporter] ✓ Found ${detectedData.scenes.length} scenes with ${totalMeshes} total meshes`);
     console.log(`[3D Model Exporter] ✓ Captured ${loadedModels.length} models from network`);
     
     return {
@@ -196,6 +205,126 @@
     return canvases;
   }
   
+  // ✨ NEW: Find React Three Fiber scenes from canvas elements
+  function findReactThreeFiberScenes(canvases) {
+    console.log('[3D Model Exporter] 🔍 Scanning for React Three Fiber...');
+    const scenes = [];
+    const foundScenes = new Set();
+    
+    canvases.forEach((canvas, index) => {
+      try {
+        // React Three Fiber stores React Fiber node in special properties
+        // Check common React Fiber properties
+        const fiberKey = Object.keys(canvas).find(key => 
+          key.startsWith('__reactFiber') || 
+          key.startsWith('__reactProps') ||
+          key.startsWith('__reactInternalInstance')
+        );
+        
+        if (fiberKey) {
+          console.log(`[3D Model Exporter] ✓ Canvas ${index} has React Fiber: ${fiberKey}`);
+          
+          // Try to extract scene from React Fiber tree
+          const fiber = canvas[fiberKey];
+          const scene = extractSceneFromReactFiber(fiber, canvas);
+          
+          if (scene && !foundScenes.has(scene)) {
+            console.log(`[3D Model Exporter] ✓ Found React Three Fiber scene on canvas ${index}`);
+            scenes.push(scene);
+            foundScenes.add(scene);
+          }
+        }
+        
+        // Alternative: Check if canvas has __THREE__ or similar properties
+        if (canvas.__three__ || canvas.__r3f__ || canvas.__threeRenderer) {
+          console.log(`[3D Model Exporter] ✓ Canvas ${index} has Three.js reference`);
+          const scene = canvas.__three__?.scene || canvas.__r3f__?.scene || canvas.__threeRenderer?.scene;
+          if (scene && !foundScenes.has(scene)) {
+            scenes.push(scene);
+            foundScenes.add(scene);
+          }
+        }
+        
+        // Try to find scene through canvas parent elements (R3F often wraps canvas)
+        let parent = canvas.parentElement;
+        let depth = 0;
+        while (parent && depth < 5) {
+          const parentFiberKey = Object.keys(parent).find(key => 
+            key.startsWith('__reactFiber') || 
+            key.startsWith('__reactProps')
+          );
+          
+          if (parentFiberKey) {
+            const fiber = parent[parentFiberKey];
+            const scene = extractSceneFromReactFiber(fiber, canvas);
+            if (scene && !foundScenes.has(scene)) {
+              console.log(`[3D Model Exporter] ✓ Found scene in React parent (depth ${depth})`);
+              scenes.push(scene);
+              foundScenes.add(scene);
+              break;
+            }
+          }
+          
+          parent = parent.parentElement;
+          depth++;
+        }
+        
+      } catch (e) {
+        console.debug(`[3D Model Exporter] Error scanning canvas ${index}:`, e.message);
+      }
+    });
+    
+    return scenes;
+  }
+  
+  // Extract Three.js scene from React Fiber tree
+  function extractSceneFromReactFiber(fiber, canvas) {
+    if (!fiber) return null;
+    
+    const visited = new WeakSet();
+    const maxDepth = 10;
+    
+    function traverse(node, depth = 0) {
+      if (!node || depth > maxDepth || visited.has(node)) return null;
+      visited.add(node);
+      
+      try {
+        // Check if this fiber node has a scene
+        if (node.memoizedState?.scene) return node.memoizedState.scene;
+        if (node.stateNode?.scene) return node.stateNode.scene;
+        if (node.memoizedProps?.scene) return node.memoizedProps.scene;
+        
+        // Check for renderer with scene
+        if (node.memoizedState?.gl?.scene) return node.memoizedState.gl.scene;
+        if (node.stateNode?.gl?.scene) return node.stateNode.gl.scene;
+        
+        // Traverse children
+        if (node.child) {
+          const scene = traverse(node.child, depth + 1);
+          if (scene) return scene;
+        }
+        
+        // Traverse siblings
+        if (node.sibling) {
+          const scene = traverse(node.sibling, depth + 1);
+          if (scene) return scene;
+        }
+        
+        // Traverse return (parent)
+        if (node.return) {
+          const scene = traverse(node.return, depth + 1);
+          if (scene) return scene;
+        }
+      } catch (e) {
+        // Ignore errors in fiber traversal
+      }
+      
+      return null;
+    }
+    
+    return traverse(fiber);
+  }
+  
   // Find ALL Three.js instances in any scope
   function findAllThreeJSInstances() {
     const instances = [];
@@ -220,6 +349,12 @@
     // Check for bundled Three.js in modules
     if (typeof window.__THREE__ !== 'undefined') {
       instances.push({ scope: 'window.__THREE__', THREE: window.__THREE__ });
+    }
+    
+    // ✨ NEW: Check React Three Fiber (R3F)
+    // React Three Fiber stores scenes in React Fiber tree
+    if (typeof window.__THREE_DEVTOOLS__ !== 'undefined' && detectedData.scenes.length > 0) {
+      console.log('[3D Model Exporter] ✓ React Three Fiber scenes detected via devtools API');
     }
     
     return instances;

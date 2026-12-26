@@ -1,4 +1,4 @@
-// Content script - bridge between popup and page context (v0.0.9)
+// Content script - bridge between popup and page context (v0.1.0)
 
 // Inject the main script into the page context (MAIN world)
 function injectScript() {
