@@ -1090,19 +1090,13 @@
         return originalToString.call(this);
       };
       
-      // 8. Prevent viewport/canvas fingerprinting that might detect us
-      const originalGetContext = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
-        const context = originalGetContext.call(this, type, ...args);
-        if (context && type.includes('webgl')) {
-          // Mark this as our access
-          this.__meshgrab_accessed = true;
-        }
-        return context;
-      };
+      // 8. Canvas fingerprinting prevention REMOVED
+      // NOTE: HTMLCanvasElement.prototype.getContext override breaks WebGL!
+      // Modifying getContext() interferes with WebGL context creation
+      // SOLUTION: Don't override getContext - let WebGL work naturally
       
       bypassActive = true;
-      console.log('[3D Model Exporter] ✓ Anti-debug bypass active');
+      console.log('[3D Model Exporter] ✓ Anti-debug bypass active (WebGL Safe Mode)');
       
     } catch (e) {
       console.error('[3D Model Exporter] Failed to disable protections:', e);
