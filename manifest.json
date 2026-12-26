@@ -1,13 +1,12 @@
 {
   "manifest_version": 3,
-  "name": "3D Model Exporter - Universal",
-  "version": "1.0.0",
-  "description": "Extract 3D models from Three.js sites AND decrypt Meshy.ai encrypted files via Worker hooking",
+  "name": "3D Model Exporter Universal",
+  "version": "1.0.2",
+  "description": "Extract 3D models from Three.js and decrypt Meshy.ai files",
   "permissions": [
     "activeTab",
     "downloads",
-    "storage",
-    "scripting"
+    "storage"
   ],
   "host_permissions": [
     "<all_urls>"
@@ -33,20 +32,18 @@
       "matches": ["<all_urls>"],
       "js": ["hooks.js"],
       "run_at": "document_start",
-      "world": "MAIN",
-      "all_frames": false
+      "world": "MAIN"
     },
     {
       "matches": ["<all_urls>"],
       "js": ["content.js"],
       "run_at": "document_idle",
-      "world": "ISOLATED",
-      "all_frames": false
+      "world": "ISOLATED"
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["lib/GLTFExporter.js", "lib/OBJExporter.js", "lib/three.module.min.js"],
+      "resources": ["lib/*.js"],
       "matches": ["<all_urls>"]
     }
   ]
