@@ -1,16 +1,7 @@
-// Content script - bridge between popup and page context (v0.1.0)
+// Content script - bridge between popup and page context (v0.1.1)
+// inject.js now auto-loads via manifest.json content_scripts with world: "MAIN"
 
-// Inject the main script into the page context (MAIN world)
-function injectScript() {
-  const script = document.createElement('script');
-  script.src = chrome.runtime.getURL('inject.js');
-  script.type = 'module';
-  script.onload = () => {
-    console.log('[3D Model Exporter] Inject script loaded');
-    script.remove();
-  };
-  (document.head || document.documentElement).appendChild(script);
-}
+console.log('[3D Model Exporter] Content script (ISOLATED world) loaded');
 
 // Load exporter library into page context
 function loadExporter(src) {
@@ -27,13 +18,6 @@ function loadExporter(src) {
     };
     (document.head || document.documentElement).appendChild(script);
   });
-}
-
-// Inject on load
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', injectScript);
-} else {
-  injectScript();
 }
 
 // Listen for exporter loading requests from inject.js
