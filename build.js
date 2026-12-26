@@ -11,10 +11,12 @@ const execAsync = promisify(exec);
 // Files to include in the distribution ZIP
 const INCLUDE_FILES = [
   'manifest.json',
-  'popup.html',
-  'popup.js',
+  'background.js',
+  'hooks.js',
   'content.js',
   'inject.js',
+  'popup.html',
+  'popup.js',
   'icons/icon16.png',
   'icons/icon48.png',
   'icons/icon128.png',
@@ -99,10 +101,12 @@ Add-Type -Assembly System.IO.Compression.FileSystem
 
 $files = @(
   'manifest.json',
-  'popup.html',
-  'popup.js',
+  'background.js',
+  'hooks.js',
   'content.js',
   'inject.js',
+  'popup.html',
+  'popup.js',
   'icons/icon16.png',
   'icons/icon48.png',
   'icons/icon128.png',
