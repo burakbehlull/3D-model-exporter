@@ -22,11 +22,11 @@
   // Anti-detection bypass flags
   let bypassActive = false;
   
-  // Disable anti-debugging measures first
-  disableAntiDebugProtection();
-  
-  // Hook into fetch and XMLHttpRequest to capture model loads
+  // Hook into fetch and XMLHttpRequest to capture model loads (Priority #1)
   interceptNetworkRequests();
+  
+  // Disable anti-debugging measures (WebGL Safe Mode)
+  disableAntiDebugProtection();
   
   // Hook into Three.js if available
   hookThreeJS();
@@ -1074,19 +1074,11 @@
         return originalSeal(obj);
       };
       
-      // 6. Disable timing-based detection
-      const originalDateNow = Date.now;
-      let lastNow = originalDateNow();
-      Date.now = function() {
-        const now = originalDateNow();
-        // Prevent timing detection by ensuring consistent intervals
-        if (now - lastNow > 100) {
-          lastNow = now;
-          return now;
-        }
-        lastNow += 16; // Simulate 60fps
-        return lastNow;
-      };
+      // 6. Timing-based detection prevention REMOVED
+      // NOTE: Date.now() override breaks WebGL performance timing!
+      // WebGL uses performance.now() and requestAnimationFrame timing
+      // Overriding Date.now() causes WebGL initialization failures
+      // SOLUTION: Don't override time-related functions for WebGL compatibility
       
       // 7. Disable Function.toString checks
       const originalToString = Function.prototype.toString;
@@ -1208,59 +1200,6 @@
 
 
   // ==================== ADVANCED PROTECTION BYPASS ====================
-  
-  // Disable anti-debugging protection
-  function disableAntiDebugProtection() {
-    try {
-      console.log('[3D Model Exporter] 🛡️ Disabling anti-debug protections...');
-      
-      // 1. Disable debugger statements
-      const originalFunction = Function;
-      window.Function = function(...args) {
-        const code = args[args.length - 1] || '';
-        if (typeof code === 'string' && code.includes('debugger')) {
-          console.log('[3D Model Exporter] ✓ Blocked debugger statement');
-          return originalFunction(...args.slice(0, -1), '');
-        }
-        return originalFunction(...args);
-      };
-      
-      // 2. Disable console.clear() attempts
-      const originalClear = console.clear;
-      console.clear = function() {
-        console.log('[3D Model Exporter] ✓ Blocked console.clear()');
-      };
-      
-      // 3. Prevent Object.freeze on critical objects
-      const originalFreeze = Object.freeze;
-      Object.freeze = function(obj) {
-        if (obj === window || obj === window.fetch || obj === XMLHttpRequest.prototype) {
-          console.log('[3D Model Exporter] ✓ Prevented Object.freeze');
-          return obj;
-        }
-        return originalFreeze(obj);
-      };
-      
-      // 4. Prevent timing-based detection
-      const originalDateNow = Date.now;
-      let lastNow = originalDateNow();
-      Date.now = function() {
-        const now = originalDateNow();
-        if (now - lastNow > 100) {
-          lastNow = now;
-          return now;
-        }
-        lastNow += 16;
-        return lastNow;
-      };
-      
-      bypassActive = true;
-      console.log('[3D Model Exporter] ✓ Anti-debug bypass active');
-      
-    } catch (e) {
-      console.error('[3D Model Exporter] Failed to disable protections:', e);
-    }
-  }
   
   // Monitor DOM for dynamically added canvases
   function observeDOMChanges() {
