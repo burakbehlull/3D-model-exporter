@@ -408,3 +408,65 @@ Analyzed [dvscode/3D-Model-Extractor](https://github.com/dvscode/3D-Model-Extrac
 - All version files updated to 0.1.1
 
 **Result:** inject.js should NOW actually run on Meshy.ai! 🎉
+
+## [0.2.0] - 2024-12-26
+
+### 🎉 MAJOR BREAKTHROUGH - MeshySec Method Implemented!
+
+#### Research: Analyzed Working Extensions
+Found and analyzed successful Meshy.ai Chrome extensions:
+- **[imluri/MeshySec](https://github.com/imluri/MeshySec)** - Working Meshy.ai GLB exporter
+- **[pb2106/MeshyAI-free](https://github.com/pb2106/MeshyAI-free)** - Network interception approach
+
+#### The Winning Method: React Fiber BFS Search
+MeshySec uses **Breadth-First Search** through React Fiber tree:
+
+**How it works:**
+1. Find React Fiber nodes attached to canvas (`__reactFiber$...`)
+2. Find React Fiber on parent elements (up to 12 levels)
+3. **BFS traversal** through React component tree (not DFS!)
+4. Look for `.isScene` flag or `.isObject3D`/`.isMesh`
+5. If Object3D found, climb `.parent` chain to Scene
+6. Bounded search: 300k nodes max, depth 30, 3000ms timeout
+
+**Why BFS not DFS?**
+- Scene is **close to canvas** (only few hops away in React tree)
+- **DFS explores deep first** = wastes time on unrelated UI components
+- **BFS finds shortest path** = faster scene discovery
+- BFS visits nodes at their shortest depth (better for depth cap)
+
+#### Implementation Details
+```javascript
+// 1. Get React Fiber from canvas
+const roots = [];
+for (const k of Object.keys(canvas)) {
+  if (k.startsWith('__react')) roots.push(canvas[k]);
+}
+
+// 2. BFS search
+const queue = [[root, 0]]; // [node, depth]
+while (queue.length) {
+  const [v, depth] = queue.shift();
+  if (v.isScene) return v; // Found it!
+  // Add children to queue...
+}
+```
+
+#### New Functions
+- `findSceneViaMeshySecMethod()` - Entry point, gets React Fiber roots
+- `searchReactFiberForScene(roots)` - BFS implementation with guards
+- **Priority:** MeshySec method FIRST, fallback to old methods
+
+#### Technical Improvements
+- **Cycle detection** via WeakSet
+- **Skip DOM nodes** (Node, window, document) to reduce noise
+- **Skip React back-pointers** (`_owner`, `_debugOwner`)
+- **Bounded search** prevents infinite loops
+- **Detailed logging** for debugging
+
+#### Files Modified
+- `inject.js` - Added 150+ lines of React Fiber BFS code
+- `findThreeJSScenes()` - Now tries MeshySec method first
+- All version files updated to 0.2.0
+
+**Expected Result:** Based on PROVEN working extension code, Meshy.ai detection should FINALLY work! 🎉
