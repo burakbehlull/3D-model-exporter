@@ -3,7 +3,7 @@
 (function() {
   'use strict';
   
-  console.log('[3D Model Exporter v0.1.1] Inject script initializing...');
+  console.log('[3D Model Exporter v0.2.0] Inject script initializing...');
   
   // Storage for detected scenes and models
   const detectedData = {
@@ -205,7 +205,140 @@
     return canvases;
   }
   
-  // ✨ NEW: Find React Three Fiber scenes from canvas elements
+  // ✨ NEW: MeshySec's method - Find scene via React Fiber graph search
+  function findSceneViaMeshySecMethod() {
+    console.log('[3D Model Exporter] 🔍 Starting MeshySec React Fiber graph search...');
+    
+    const roots = [];
+    const canvas = document.querySelector('canvas');
+    
+    if (!canvas) {
+      console.log('[3D Model Exporter] ⚠️ No canvas found');
+      return null;
+    }
+    
+    // Get React Fiber from canvas
+    for (const k of Object.keys(canvas)) {
+      if (k.startsWith('__react')) {
+        try { 
+          roots.push(canvas[k]); 
+          console.log(`[3D Model Exporter] ✓ Found React key on canvas: ${k}`);
+        } catch { /* ignore */ }
+      }
+    }
+    
+    // Get React Fiber from parent elements
+    let node = canvas.parentElement;
+    for (let i = 0; i < 12 && node; i++, node = node.parentElement) {
+      for (const k of Object.keys(node)) {
+        if (k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$')) {
+          try { 
+            roots.push(node[k]); 
+            console.log(`[3D Model Exporter] ✓ Found React Fiber on parent ${i}: ${k}`);
+          } catch { /* ignore */ }
+        }
+      }
+    }
+    
+    console.log(`[3D Model Exporter] 🔍 Searching ${roots.length} React Fiber roots...`);
+    
+    if (roots.length === 0) {
+      console.log('[3D Model Exporter] ⚠️ No React Fiber roots found');
+      return null;
+    }
+    
+    // BFS search through React Fiber tree
+    const scene = searchReactFiberForScene(roots);
+    
+    if (scene) {
+      console.log('[3D Model Exporter] ✅✅✅ Scene found via React Fiber search!');
+      return scene;
+    }
+    
+    console.log('[3D Model Exporter] ⚠️ No scene found in React Fiber tree');
+    return null;
+  }
+  
+  // Search React Fiber tree for Three.js Scene (BFS)
+  function searchReactFiberForScene(roots) {
+    const maxNodes = 300000;
+    const maxDepth = 30;
+    const maxMs = 3000;
+    const t0 = performance.now();
+    const seen = new Set();
+    const queue = [];
+    let head = 0;
+    
+    for (const r of roots) queue.push([r, 0]);
+    let nodes = 0;
+    
+    while (head < queue.length) {
+      if (nodes > maxNodes) {
+        console.log('[3D Model Exporter] ⚠️ Reached max nodes limit');
+        break;
+      }
+      if (performance.now() - t0 > maxMs) {
+        console.log('[3D Model Exporter] ⚠️ Reached time limit');
+        break;
+      }
+      
+      const [v, depth] = queue[head++];
+      if (v == null || depth > maxDepth) continue;
+      
+      const ty = typeof v;
+      if (ty !== 'object' && ty !== 'function') continue;
+      if (seen.has(v)) continue;
+      seen.add(v);
+      nodes++;
+      
+      try {
+        // Found a Scene!
+        if (v.isScene) {
+          console.log(`[3D Model Exporter] ✅ Found scene at depth ${depth}, ${nodes} nodes searched`);
+          return v;
+        }
+        
+        // Found an Object3D/Mesh - climb to scene
+        if (v.isObject3D || v.isMesh) {
+          let n = v;
+          const guard = new Set();
+          while (n && typeof n === 'object' && !guard.has(n)) {
+            guard.add(n);
+            if (n.isScene) {
+              console.log(`[3D Model Exporter] ✅ Found scene by climbing from Object3D`);
+              return n;
+            }
+            try { n = n.parent; } catch { break; }
+          }
+        }
+      } catch { /* exotic getter - ignore */ }
+      
+      // Skip DOM nodes and window
+      try {
+        if (v instanceof Node || v === window || v === document) continue;
+      } catch { /* ignore */ }
+      
+      if (ty !== 'object') continue;
+      
+      let keys;
+      try { keys = Object.keys(v); } catch { continue; }
+      
+      if (Array.isArray(v)) {
+        const lim = Math.min(v.length, 4000);
+        for (let i = 0; i < lim; i++) queue.push([v[i], depth + 1]);
+      } else {
+        for (const k of keys) {
+          if (k === '_owner' || k === '_debugOwner') continue; // React back-pointers
+          let cv;
+          try { cv = v[k]; } catch { continue; }
+          queue.push([cv, depth + 1]);
+        }
+      }
+    }
+    
+    console.log(`[3D Model Exporter] ⚠️ Scene not found. Searched ${nodes} nodes in ${Math.round(performance.now() - t0)}ms`);
+    return null;
+  }
   function findReactThreeFiberScenes(canvases) {
     console.log('[3D Model Exporter] 🔍 Scanning for React Three Fiber...');
     const scenes = [];
@@ -378,10 +511,24 @@
     return instances;
   }
   
-  // Find Three.js scenes in the page - ENHANCED
+  // Find Three.js scenes in the page - ENHANCED WITH MESHYSEC METHOD
   function findThreeJSScenes() {
     const scenes = [];
     const foundScenes = new Set(); // Track unique scenes
+    
+    // ✨ METHOD 1: MeshySec's React Fiber Graph Search (PRIORITY!)
+    console.log('[3D Model Exporter] 🔍 Method 1: MeshySec React Fiber search...');
+    const meshyScene = findSceneViaMeshySecMethod();
+    if (meshyScene && !foundScenes.has(meshyScene)) {
+      scenes.push(meshyScene);
+      foundScenes.add(meshyScene);
+      console.log('[3D Model Exporter] ✅✅✅ FOUND scene via MeshySec method!');
+    }
+    
+    if (scenes.length > 0) {
+      console.log(`[3D Model Exporter] ✓ Total scenes found: ${scenes.length}`);
+      return scenes; // Return early if found
+    }
     
     // Get all Three.js instances
     const threeInstances = findAllThreeJSInstances();
@@ -393,7 +540,7 @@
     
     const THREE = threeInstances[0].THREE; // Use first instance
     
-    // Method 1: Check common global variables (EXPANDED LIST)
+    // Method 2: Check common global variables (EXPANDED LIST)
     const commonNames = [
       'scene', 'mainScene', 'threeScene', 'Scene', 'app', 'viewer',
       'sceneManager', 'canvas3d', 'model', 'modelViewer', 'renderer',
