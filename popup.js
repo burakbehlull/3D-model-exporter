@@ -174,7 +174,7 @@ async function downloadModels() {
       return;
     }
     
-    // Request download from content script
+    // Request model data from content script  
     chrome.tabs.sendMessage(tab.id, {
       type: 'REQUEST_DOWNLOAD',
       modelId: selectedId
@@ -182,15 +182,15 @@ async function downloadModels() {
       if (chrome.runtime.lastError) {
         showMessage('Error: ' + chrome.runtime.lastError.message, 'error');
         exportBtn.disabled = false;
-      } else if (response && response.success) {
-        showMessage('✅ Download started!', 'success');
-        setTimeout(() => {
-          exportBtn.disabled = false;
-        }, 2000);
-      } else {
-        showMessage('Download failed', 'error');
-        exportBtn.disabled = false;
+        return;
       }
+      
+      // Response will trigger MODEL_DATA event in content script
+      // which will be forwarded to background for download
+      showMessage('✅ Download request sent!', 'success');
+      setTimeout(() => {
+        exportBtn.disabled = false;
+      }, 1000);
     });
     
   } catch (error) {

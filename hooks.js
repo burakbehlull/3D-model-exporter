@@ -302,7 +302,7 @@
       const model = capturedModels.find(m => m.id === modelId);
       
       if (model) {
-        console.log('[Meshy:CAPTURE] Download request for model:', modelId);
+        console.log('[Meshy:CAPTURE] ✅ Download request matched, model size:', model.size);
         
         // Send ArrayBuffer back
         window.postMessage({
@@ -311,6 +311,10 @@
           buffer: model.buffer,
           filename: model.filename
         }, '*');
+        
+        console.log('[Meshy:CAPTURE] ✅ MODEL_DATA posted to window');
+      } else {
+        console.error('[Meshy:CAPTURE] ❌ Model not found:', modelId);
       }
     } else if (event.data && event.data.type === 'GET_MODELS') {
       // Send model list
