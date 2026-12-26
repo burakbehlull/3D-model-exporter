@@ -7,27 +7,37 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === 'DOWNLOAD_MODEL') {
     console.log('[Background] Download request received:', message.filename);
     
-    // Create Blob from ArrayBuffer
-    const blob = new Blob([message.buffer], { type: 'model/gltf-binary' });
-    const url = URL.createObjectURL(blob);
-    
-    // Download file
-    chrome.downloads.download({
-      url: url,
-      filename: message.filename || `model_${Date.now()}.glb`,
-      saveAs: true
-    }, (downloadId) => {
-      if (chrome.runtime.lastError) {
-        console.error('[Background] Download error:', chrome.runtime.lastError);
-        sendResponse({ success: false, error: chrome.runtime.lastError.message });
-      } else {
-        console.log('[Background] ✅ Download started:', downloadId);
-        sendResponse({ success: true, downloadId: downloadId });
-        
-        // Clean up object URL after download starts
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-      }
-    });
+    try {
+      // Create Blob from ArrayBuffer
+      const blob = new Blob([message.buffer], { type: 'model/gltf-binary' });
+      const url = URL.createObjectURL(blob);
+      
+      console.log('[Background] Blob URL created:', url);
+      
+      // Download file with saveAs dialog
+      chrome.downloads.download({
+        url: url,
+        filename: message.filename || `model_${Date.now()}.glb`,
+        saveAs: true  // This opens the "Save As" dialog
+      }, (downloadId) => {
+        if (chrome.runtime.lastError) {
+          console.error('[Background] Download error:', chrome.runtime.lastError);
+          sendResponse({ success: false, error: chrome.runtime.lastError.message });
+        } else {
+          console.log('[Background] ✅ Download started:', downloadId);
+          sendResponse({ success: true, downloadId: downloadId });
+          
+          // Clean up object URL after download starts
+          setTimeout(() => {
+            URL.revokeObjectURL(url);
+            console.log('[Background] Blob URL revoked');
+          }, 10000);
+        }
+      });
+    } catch (error) {
+      console.error('[Background] Download setup error:', error);
+      sendResponse({ success: false, error: error.message });
+    }
     
     return true; // Keep message channel open for async response
   }

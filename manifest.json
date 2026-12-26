@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "3D Model Exporter Universal",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Extract 3D models from Three.js and decrypt Meshy.ai files",
   "permissions": [
     "activeTab",
