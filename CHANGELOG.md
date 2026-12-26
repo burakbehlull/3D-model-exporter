@@ -302,3 +302,45 @@ Following the approach used by [official Three.js devtools](https://github.com/m
 - All version references updated to 0.0.9
 
 **Result:** WebGL now works perfectly with extension active! 🎉
+
+## [0.1.0] - 2024-12-26
+
+### 🎉 MAJOR UPDATE - React Three Fiber Support
+
+#### The Real Problem
+Meshy.ai uses **React Three Fiber** (R3F), not vanilla Three.js! This means:
+- Three.js objects live inside React component state
+- No `window.THREE` global variable
+- Scenes are buried in React Fiber tree
+- Traditional detection methods don't work
+
+**Research:** Discovered from [Meshy.ai tutorials](https://www.meshy.ai/tutorials/make-a-3d-browser-game-with-threejs) and GitHub projects that Meshy uses "React Three Fiber + Drei" stack.
+
+#### What Changed
+- ✅ **Added React Fiber tree scanning** - Traverses React component tree
+- ✅ **React Three Fiber detection** - Checks `__reactFiber` properties on canvas
+- ✅ **Multi-method scene extraction** - Finds scenes in React state, props, memoizedState
+- ✅ **Enhanced canvas scanning** - Checks canvas parent elements for React components
+- ✅ **Fallback to devtools API** - Still uses `window.__THREE_DEVTOOLS__` as backup
+
+#### Technical Implementation
+```javascript
+// Find React Fiber node on canvas
+const fiberKey = Object.keys(canvas).find(key => 
+  key.startsWith('__reactFiber')
+);
+
+// Traverse React Fiber tree to find scene
+function traverse(node) {
+  if (node.memoizedState?.scene) return node.memoizedState.scene;
+  if (node.stateNode?.scene) return node.stateNode.scene;
+  // ... check children, siblings, parents
+}
+```
+
+#### Files Modified
+- `inject.js` - Added `findReactThreeFiberScenes()` and `extractSceneFromReactFiber()`
+- `scanPage()` - Now scans React Fiber before vanilla Three.js
+- All version references updated to 0.1.0
+
+**Result:** Should now detect React Three Fiber scenes on Meshy.ai! 🎉
