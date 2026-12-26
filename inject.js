@@ -211,8 +211,19 @@
     const scenes = [];
     const foundScenes = new Set();
     
+    if (canvases.length === 0) {
+      console.log('[3D Model Exporter] ⚠️ No canvases to scan');
+      return scenes;
+    }
+    
     canvases.forEach((canvas, index) => {
       try {
+        console.log(`[3D Model Exporter] 🔍 Scanning canvas ${index}...`);
+        
+        // Log all properties of canvas for debugging
+        const allKeys = Object.keys(canvas);
+        console.log(`[3D Model Exporter] Canvas ${index} has ${allKeys.length} properties`);
+        
         // React Three Fiber stores React Fiber node in special properties
         // Check common React Fiber properties
         const fiberKey = Object.keys(canvas).find(key => 
@@ -222,17 +233,24 @@
         );
         
         if (fiberKey) {
-          console.log(`[3D Model Exporter] ✓ Canvas ${index} has React Fiber: ${fiberKey}`);
+          console.log(`[3D Model Exporter] ✅ Canvas ${index} has React Fiber: ${fiberKey}`);
           
           // Try to extract scene from React Fiber tree
           const fiber = canvas[fiberKey];
+          console.log(`[3D Model Exporter] 🔍 Traversing React Fiber tree...`);
           const scene = extractSceneFromReactFiber(fiber, canvas);
           
           if (scene && !foundScenes.has(scene)) {
-            console.log(`[3D Model Exporter] ✓ Found React Three Fiber scene on canvas ${index}`);
+            console.log(`[3D Model Exporter] ✅✅✅ FOUND React Three Fiber scene on canvas ${index}!`);
             scenes.push(scene);
             foundScenes.add(scene);
+          } else {
+            console.log(`[3D Model Exporter] ⚠️ No scene found in React Fiber tree for canvas ${index}`);
           }
+        } else {
+          console.log(`[3D Model Exporter] ⚠️ Canvas ${index} has NO React Fiber properties`);
+          // Log first 10 keys for debugging
+          console.log(`[3D Model Exporter] Canvas ${index} keys:`, allKeys.slice(0, 10));
         }
         
         // Alternative: Check if canvas has __THREE__ or similar properties
@@ -1083,28 +1101,44 @@
   
   // Intercept network requests to capture loaded models
   function interceptNetworkRequests() {
+    console.log('[3D Model Exporter] 🌐 Setting up network interception...');
+    
     // Intercept fetch
     const originalFetch = window.fetch;
     window.fetch = async function(...args) {
+      const url = typeof args[0] === 'string' ? args[0] : args[0].url;
+      
+      // Log ALL requests to see what's being loaded
+      if (url && (url.includes('glb') || url.includes('gltf') || url.includes('model') || url.includes('3d'))) {
+        console.log('[3D Model Exporter] 🔍 Fetch detected:', url);
+      }
+      
       const response = await originalFetch.apply(this, args);
       
       // Clone response to allow reading
       const clonedResponse = response.clone();
       
       // Check if this is a 3D model file
-      const url = typeof args[0] === 'string' ? args[0] : args[0].url;
       if (isModelFile(url)) {
+        console.log('[3D Model Exporter] ✅ MODEL FILE DETECTED:', url);
         try {
           const blob = await clonedResponse.blob();
-          loadedModels.push({
+          const model = {
             url,
             blob,
             type: getModelType(url),
-            timestamp: Date.now()
-          });
-          console.log(`[3D Model Exporter] Captured model: ${url}`);
+            timestamp: Date.now(),
+            size: blob.size
+          };
+          loadedModels.push(model);
+          
+          // Prevent duplicates
+          if (!modelCache.has(url)) {
+            modelCache.set(url, model);
+            console.log(`[3D Model Exporter] ✅ Captured model: ${url} (${(blob.size / 1024 / 1024).toFixed(2)} MB)`);
+          }
         } catch (e) {
-          console.error('[3D Model Exporter] Failed to capture model:', e);
+          console.error('[3D Model Exporter] ❌ Failed to capture model:', e);
         }
       }
       
@@ -1117,30 +1151,45 @@
     
     XMLHttpRequest.prototype.open = function(method, url, ...rest) {
       this._meshgrab_url = url;
+      
+      // Log ALL XHR requests
+      if (url && (url.includes('glb') || url.includes('gltf') || url.includes('model') || url.includes('3d'))) {
+        console.log('[3D Model Exporter] 🔍 XHR detected:', url);
+      }
+      
       return originalOpen.apply(this, [method, url, ...rest]);
     };
     
     XMLHttpRequest.prototype.send = function(...args) {
       if (isModelFile(this._meshgrab_url)) {
+        console.log('[3D Model Exporter] ✅ XHR MODEL FILE:', this._meshgrab_url);
         this.addEventListener('load', function() {
           if (this.status === 200) {
             try {
               const blob = new Blob([this.response]);
-              loadedModels.push({
+              const model = {
                 url: this._meshgrab_url,
                 blob,
                 type: getModelType(this._meshgrab_url),
-                timestamp: Date.now()
-              });
-              console.log(`[MeshGrab] Captured model: ${this._meshgrab_url}`);
+                timestamp: Date.now(),
+                size: blob.size
+              };
+              
+              if (!modelCache.has(this._meshgrab_url)) {
+                loadedModels.push(model);
+                modelCache.set(this._meshgrab_url, model);
+                console.log(`[3D Model Exporter] ✅ Captured XHR model: ${this._meshgrab_url} (${(blob.size / 1024 / 1024).toFixed(2)} MB)`);
+              }
             } catch (e) {
-              console.error('[MeshGrab] Failed to capture model:', e);
+              console.error('[3D Model Exporter] ❌ Failed to capture XHR model:', e);
             }
           }
         });
       }
       return originalSend.apply(this, args);
     };
+    
+    console.log('[3D Model Exporter] ✅ Network interception active');
   }
   
   // Check if URL is a model file - EXPANDED LIST
@@ -1159,7 +1208,10 @@
            lowerUrl.includes('.gltf?') ||
            lowerUrl.includes('/models/') ||
            lowerUrl.includes('/assets/') ||
-           lowerUrl.includes('3d') && (lowerUrl.includes('.bin') || lowerUrl.includes('.buffer'));
+           lowerUrl.includes('/3d/') ||
+           lowerUrl.includes('meshy') && lowerUrl.includes('.glb') ||
+           lowerUrl.includes('meshy') && lowerUrl.includes('.gltf') ||
+           (lowerUrl.includes('3d') && (lowerUrl.includes('.bin') || lowerUrl.includes('.buffer')));
   }
   
   // Disable anti-debugging protection
