@@ -1,7 +1,67 @@
-// Content script - bridge between popup and page context (v0.2.0)
-// inject.js now auto-loads via manifest.json content_scripts with world: "MAIN"
+// Content script - ISOLATED world (bridge between MAIN and background)
 
-console.log('[3D Model Exporter] Content script (ISOLATED world) loaded');
+console.log('[3D Exporter] Content script (ISOLATED) loaded');
+
+// Listen for messages from MAIN world (hooks.js)
+window.addEventListener('message', async (event) => {
+  // Only accept messages from same origin
+  if (event.source !== window) return;
+  
+  const data = event.data;
+  
+  if (data.type === 'MODEL_CAPTURED') {
+    console.log('[Content] Model captured in MAIN world:', data.model);
+    
+    // Save metadata to storage
+    chrome.runtime.sendMessage({
+      type: 'SAVE_MODEL',
+      model: data.model
+    });
+  }
+  
+  if (data.type === 'MODEL_DATA') {
+    console.log('[Content] Model data received, initiating download...');
+    
+    // Send to background for download
+    chrome.runtime.sendMessage({
+      type: 'DOWNLOAD_MODEL',
+      buffer: data.buffer,
+      filename: data.filename
+    }, (response) => {
+      if (response && response.success) {
+        console.log('[Content] ✅ Download started successfully');
+      } else {
+        console.error('[Content] Download failed:', response?.error);
+      }
+    });
+  }
+});
+
+// Listen for download requests from popup
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === 'REQUEST_DOWNLOAD') {
+    console.log('[Content] Download requested for model:', message.modelId);
+    
+    // Request model data from MAIN world
+    window.postMessage({
+      type: 'DOWNLOAD_MODEL',
+      modelId: message.modelId
+    }, '*');
+    
+    sendResponse({ success: true });
+  }
+  
+  if (message.type === 'GET_MODELS') {
+    // Request models list from MAIN world
+    window.postMessage({
+      type: 'GET_MODELS'
+    }, '*');
+    
+    sendResponse({ success: true });
+  }
+  
+  return true;
+});
 
 // Load exporter library into page context
 function loadExporter(src) {
