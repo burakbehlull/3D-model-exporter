@@ -1,26 +1,38 @@
-# 3D Model Exporter Chrome Extension - v0.1.0 🎉
+# 3D Model Exporter Chrome Extension - v0.1.1 🚀
 
 A powerful Chrome Extension (Manifest V3) that detects and exports 3D models from Three.js and WebGL canvases, **including React Three Fiber, nested structures, Shadow DOM, and obfuscated implementations**.
 
-## ✨ NEW in v0.1.0
+## ✨ NEW in v0.1.1
 
-### 🎉 React Three Fiber Support - MAJOR UPDATE:
-- ✅ **React Fiber tree scanning** - Traverses React component structure
-- ✅ **React Three Fiber detection** - Finds scenes in React state/props
-- ✅ **Meshy.ai compatible** - Specifically designed for R3F-based sites
-- ✅ **Multi-method detection** - Checks `__reactFiber`, memoizedState, stateNode
-- ✅ **Enhanced parent scanning** - Searches React components up the tree
+### 🔧 CRITICAL FIX - Script Loading Issue SOLVED:
+- ✅ **Fixed manifest.json** - Added missing `content_scripts` configuration
+- ✅ **inject.js now auto-loads** - Runs in MAIN world via manifest
+- ✅ **Proper MV3 architecture** - Following [successful extension patterns](https://github.com/dvscode/3D-Model-Extractor)
+- ✅ **Fixed "Scan timeout" error** - Scripts now actually run!
 
-### 📊 Why This Matters:
-**Problem:** Meshy.ai uses [React Three Fiber](https://www.meshy.ai/tutorials/make-a-3d-browser-game-with-threejs), not vanilla Three.js. Scenes live inside React components, not `window.THREE`.
+### 📊 What Was Wrong:
+**Problem:** No `content_scripts` in manifest.json meant inject.js NEVER loaded!
+- content.js tried manual injection (doesn't work in MV3)
+- inject.js needs `world: "MAIN"` to access page's Three.js
+- Result: Timeout errors, nothing detected
 
-**Solution:** Scan the React Fiber tree! Extension now:
-- Finds `__reactFiber` keys on canvas elements
-- Traverses React component tree (child, sibling, return)
-- Extracts scenes from React state/props
-- Works with React Three Fiber + Drei stack
+**Solution:** Proper manifest.json configuration:
+```json
+"content_scripts": [
+  {
+    "js": ["inject.js"],
+    "world": "MAIN",           // Page context
+    "run_at": "document_start"
+  },
+  {
+    "js": ["content.js"],
+    "world": "ISOLATED",       // Extension context
+    "run_at": "document_idle"
+  }
+]
+```
 
-**Result:** Meshy.ai scene detection now works! 🎯
+**Result:** Scripts now load correctly! 🎯
 
 ---
 

@@ -344,3 +344,67 @@ function traverse(node) {
 - All version references updated to 0.1.0
 
 **Result:** Should now detect React Three Fiber scenes on Meshy.ai! 🎉
+
+## [0.1.1] - 2024-12-26
+
+### 🔧 CRITICAL FIX - inject.js Was Never Loading!
+
+#### The REAL Problem
+**inject.js was NEVER running!** manifest.json had NO `content_scripts` section, so:
+- inject.js never loaded automatically
+- content.js tried to inject it manually (doesn't work in MV3)
+- Result: "Scan timeout" error - no script in MAIN world
+
+#### Research - Successful Extension Analysis
+Analyzed [dvscode/3D-Model-Extractor](https://github.com/dvscode/3D-Model-Extractor) (working MV3 three.js extension):
+
+**Their manifest.json:**
+```json
+"content_scripts": [
+  {
+    "matches": ["<all_urls>"],
+    "js": ["src/hook.js"],
+    "run_at": "document_start",
+    "world": "MAIN",           // ← Runs in page context!
+    "all_frames": false
+  },
+  {
+    "matches": ["<all_urls>"],
+    "js": ["src/content.js"],
+    "run_at": "document_idle",
+    "world": "ISOLATED",       // ← Isolated for messaging
+    "all_frames": false
+  }
+]
+```
+
+#### What Changed
+✅ **Added content_scripts to manifest.json**
+- inject.js: `world: "MAIN"`, `run_at: "document_start"`
+- content.js: `world: "ISOLATED"`, `run_at: "document_idle"`
+
+✅ **Simplified content.js**
+- Removed manual inject.js injection (now auto-loads)
+- Kept exporter loading functionality
+
+✅ **Enhanced logging**
+- Network request interception logs
+- React Fiber detection logs
+- Canvas property inspection
+
+#### Technical Details
+**Manifest V3 worlds:**
+- `MAIN` world = page context (access to window.THREE, React, etc.)
+- `ISOLATED` world = extension context (chrome.runtime messaging)
+
+**Why this matters:**
+- inject.js MUST run in MAIN world to access page's Three.js
+- Manual injection via createElement doesn't work in MV3
+- Must be declared in manifest.json with world: "MAIN"
+
+#### Files Modified
+- `manifest.json` - Added content_scripts configuration
+- `content.js` - Removed manual injection code
+- All version files updated to 0.1.1
+
+**Result:** inject.js should NOW actually run on Meshy.ai! 🎉

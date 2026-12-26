@@ -3,7 +3,7 @@
 (function() {
   'use strict';
   
-  console.log('[3D Model Exporter v0.1.0] Inject script initializing...');
+  console.log('[3D Model Exporter v0.1.1] Inject script initializing...');
   
   // Storage for detected scenes and models
   const detectedData = {
